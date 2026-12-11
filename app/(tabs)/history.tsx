@@ -1,6 +1,6 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { View, Text, StyleSheet, ScrollView, RefreshControl, ActivityIndicator, Pressable } from "react-native";
-import { useRouter } from "expo-router";
+import { useRouter, useLocalSearchParams } from "expo-router";
 import { ArrowUpRight, CalendarDays, Download, Plus, TrendingUp, Flame, PieChart } from "lucide-react-native";
 import { useWeeklyStats } from "@/hooks/useWeeklyStats";
 import { useQualityAndWaterStats } from "@/hooks/useQualityAndWaterStats";
@@ -12,11 +12,24 @@ import { WeeklyMacroChart } from "@/components/charts/WeeklyMacroChart";
 import { WeightTrendCard } from "@/components/charts/WeightTrendCard";
 import { WaterTrendCard } from "@/components/charts/WaterTrendCard";
 import { WarningStampsSummaryCard } from "@/components/charts/WarningStampsSummaryCard";
-import { PageHeading, StateCard, AppButton } from "@/components/common/AppUI";
+import { PageHeading, StateCard, AppButton, ChoiceBar } from "@/components/common/AppUI";
 import { colors, layout, shadows } from "@/constants/colors";
 import { getDateKey, dateForMealRoute, APP_TIME_ZONE } from "@/utils/dates";
 import { ProgressPeriod, ProgressMetric } from "@/utils/progressStats";
 import { computeMacroEnergySplit } from "@/utils/trendInsights";
+
+const sections = [
+  { value: "nutrition", label: "Nutrición" },
+  { value: "peso", label: "Peso" },
+  { value: "habits", label: "Hábitos" },
+] as const;
+
+const periods = [
+  { value: 7, label: "7 días", accessibilityLabel: "Últimos 7 días" },
+  { value: 30, label: "30 días", accessibilityLabel: "Últimos 30 días" },
+] as const;
+
+type Section = (typeof sections)[number]["value"];
 
 const metrics: { key: ProgressMetric; label: string; shortLabel: string; unit: string; color: string }[] = [
   { key: "calories", label: "Energía", shortLabel: "Calorías", unit: "kcal", color: colors.primary },
@@ -34,6 +47,17 @@ const formatDate = (key: string) =>
 
 export default function HistoryScreen() {
   const router = useRouter();
+  const { section: requestedSection } = useLocalSearchParams<{ section?: string }>();
+  const [section, setSection] = useState<Section>(requestedSection === "peso" ? "peso" : "nutrition");
+
+  useEffect(() => {
+    if (requestedSection === "peso") setSection("peso");
+  }, [requestedSection]);
+
+  const selectSection = (value: Section) => {
+    setSection(value);
+    if (requestedSection) router.setParams({ section: undefined });
+  };
   const profile = useAuthStore((state) => state.profile);
   const [period, setPeriod] = useState<ProgressPeriod>(7);
   const [metric, setMetric] = useState<ProgressMetric>("calories");
@@ -91,44 +115,37 @@ export default function HistoryScreen() {
         />
       }
     >
-      <PageHeading
-        eyebrow="Cada registro cuenta"
-        title="Tu progreso"
-        description="Descubre tus hábitos, sigue tu curva corporal y revisa cómo evoluciona tu alimentación."
-      />
+      <PageHeading title="Tu progreso" />
+      <ChoiceBar options={sections} value={section} onChange={selectSection} label="Secciones de progreso" style={styles.sectionChoice} />
       <View style={styles.periodRow}>
-        <View style={styles.segment}>
-          {([7, 30] as ProgressPeriod[]).map((value) => (
-            <Pressable
-              key={value}
-              accessibilityRole="button"
-              accessibilityLabel={`Últimos ${value} días`}
-              accessibilityState={{ selected: period === value }}
-              onPress={() => {
-                setPeriod(value);
-                setShowAllDays(false);
-              }}
-              aria-pressed={period === value}
-              style={[styles.periodButton, period === value && styles.periodActive]}
-            >
-              <Text
-                style={[styles.periodText, period === value && styles.periodTextActive]}
-              >
-                {value} días
-              </Text>
-            </Pressable>
-          ))}
-        </View>
+        <ChoiceBar
+          options={periods}
+          value={period}
+          onChange={(value) => {
+            setPeriod(value);
+            setShowAllDays(false);
+          }}
+          label="Periodo"
+          style={styles.periodChoice}
+        />
         <Text style={styles.periodDate}>
           {data?.days?.length
             ? formatDate(data.days[0].date) +
               " – " +
               formatDate(data.days[data.days.length - 1].date)
-            : "Cargando periodo…"}
+            : ""}
         </Text>
       </View>
 
-      {isLoading ? (
+      {section === "peso" ? (
+        <WeightTrendCard
+          stats={weightStats}
+          heightCm={profile?.height_cm}
+          onLogWeight={logWeight}
+          onUpdateTarget={updateTargetWeight}
+          isSaving={isLoggingWeight}
+        />
+      ) : isLoading ? (
         <View style={styles.loading}>
           <ActivityIndicator size="large" color={colors.primary} />
           <Text style={styles.muted}>Preparando tu progreso…</Text>
@@ -139,14 +156,14 @@ export default function HistoryScreen() {
           message="Revisa la conexión y vuelve a intentarlo."
           onRetry={() => void refetch()}
         />
-      ) : (
+      ) : section === "habits" ? (
         <>
           {/* Tarjeta de Constancia */}
           <View style={styles.summary}>
             <View style={styles.summaryHeader}>
               <View style={styles.summaryTitleRow}>
                 <CalendarDays size={19} color={colors.mint} />
-                <Text style={styles.summaryOverline}>TU CONSTANCIA</Text>
+                <Text style={styles.summaryOverline}>Días con registros</Text>
               </View>
               {currentStreak > 0 && (
                 <View style={styles.streakPill}>
@@ -164,7 +181,7 @@ export default function HistoryScreen() {
                   {loggedDays}
                   <Text style={styles.summaryDenominator}> / {period}</Text>
                 </Text>
-                <Text style={styles.summaryLabel}>días con registros</Text>
+                <Text style={styles.summaryLabel}>días registrados</Text>
               </View>
               <View style={styles.summaryDivider} />
               <View style={styles.summaryMetric}>
@@ -180,21 +197,7 @@ export default function HistoryScreen() {
                 ]}
               />
             </View>
-            <Text style={styles.summaryNote}>
-              {loggedDays
-                ? "Cada comida registrada te ayuda a entender mejor tu rutina."
-                : "Empieza con una comida. Tu progreso se construye día a día."}
-            </Text>
           </View>
-
-          {/* Seguimiento Corporal con Curva SVG, IMC y Progreso hacia Meta */}
-          <WeightTrendCard
-            stats={weightStats}
-            heightCm={profile?.height_cm}
-            onLogWeight={logWeight}
-            onUpdateTarget={updateTargetWeight}
-            isSaving={isLoggingWeight}
-          />
 
           {/* Tendencia semanal de Hidratación y Semáforo Ley 20.606 */}
           {qualityData && (
@@ -203,348 +206,350 @@ export default function HistoryScreen() {
               <WarningStampsSummaryCard stats={qualityData.stamps} period={period} />
             </>
           )}
-
+        </>
+      ) : (
+        <>
           {/* Tendencias Nutricionales */}
           {loggedDays === 0 ? (
             <View style={styles.empty}>
               <StateCard
-                title="Tu historia empieza con una comida"
-                message="Aquí aparecerán tus tendencias cuando guardes alimentos en este periodo."
+                title="Sin comidas en este periodo"
+                message="Registra una comida para ver tus tendencias."
               />
               <AppButton
-                title="Añadir alimentos"
+                title="Registrar comida"
                 onPress={() => router.push("/(tabs)/record")}
                 icon={<Plus size={18} color="white" />}
               />
             </View>
           ) : (
-            <View style={styles.chartCard}>
-              <View style={styles.sectionHeader}>
-                <View>
-                  <Text style={styles.chartOverline}>ANÁLISIS DEL PERIODO</Text>
-                  <Text accessibilityRole="header" style={styles.sectionTitle}>
-                    Tus tendencias
-                  </Text>
+            <>
+              <View style={styles.chartCard}>
+                <View style={styles.sectionHeader}>
+                  <View>
+                    <Text accessibilityRole="header" style={styles.sectionTitle}>
+                      Tus tendencias
+                    </Text>
+                  </View>
+                  <View style={styles.chartHeaderIcon}>
+                    <TrendingUp size={18} color={colors.primary} />
+                  </View>
                 </View>
-                <View style={styles.chartHeaderIcon}>
-                  <TrendingUp size={18} color={colors.primary} />
+
+                <View style={styles.metricRow}>
+                  {metrics.map((item) => (
+                    <Pressable
+                      key={item.key}
+                      accessibilityRole="button"
+                      accessibilityLabel={"Ver tendencia de " + item.label}
+                      accessibilityState={{ selected: metric === item.key }}
+                      onPress={() => setMetric(item.key)}
+                      aria-pressed={metric === item.key}
+                      style={[
+                        styles.metricChip,
+                        metric === item.key && {
+                          backgroundColor: item.color,
+                          borderColor: item.color,
+                        },
+                      ]}
+                    >
+                      <View
+                        style={[
+                          styles.chipDot,
+                          {
+                            backgroundColor:
+                              metric === item.key ? "#FFFFFF" : item.color,
+                          },
+                        ]}
+                      />
+                      <Text
+                        style={[
+                          styles.metricText,
+                          metric === item.key && { color: "#FFFFFF", fontWeight: "800" },
+                        ]}
+                      >
+                        {item.label}
+                      </Text>
+                    </Pressable>
+                  ))}
                 </View>
+
+                <WeeklyMacroChart
+                  days={data?.days || []}
+                  metric={metric}
+                  target={targets?.[metric]}
+                  color={activeMetric.color}
+                  unit={activeMetric.unit}
+                  selectedDate={selected?.date || getDateKey()}
+                  onSelectDay={(day) => setSelectedDate(day.date)}
+                />
+
+                {/* Panel enriquecido del Día Seleccionado */}
+                {selected && (
+                  <View style={styles.selectedDay}>
+                    <View style={styles.selectedHeaderRow}>
+                      <View style={styles.selectedCopy}>
+                        <Text style={styles.selectedOverline}>DÍA SELECCIONADO</Text>
+                        <Text style={styles.dayTitle}>
+                          {selected.date === getDateKey()
+                            ? "Hoy"
+                            : selected.dayLabel + ", " + formatDate(selected.date)}
+                        </Text>
+                        <Text style={styles.selectedMeta}>
+                          {selected.mealCount
+                            ? `${selected.mealCount} ${
+                                selected.mealCount === 1 ? "comida registrada" : "comidas registradas"
+                              }`
+                            : "Sin comidas registradas este día"}
+                        </Text>
+                      </View>
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel={"Abrir día " + selected.date}
+                        onPress={() => openDay(selected.date)}
+                        style={styles.openButton}
+                      >
+                        <Text style={styles.link}>Ver día</Text>
+                        <ArrowUpRight size={16} color={colors.primary} />
+                      </Pressable>
+                    </View>
+
+                    {selected.mealCount > 0 && (
+                      <View style={styles.selectedMacrosGrid}>
+                        {metrics.map((m) => {
+                          const val = Math.round(selected[m.key]);
+                          const goal = targets?.[m.key];
+                          const pct = goal && goal > 0 ? Math.round((val / goal) * 100) : null;
+                          const active = m.key === metric;
+                          return (
+                            <View
+                              key={m.key}
+                              style={[
+                                styles.selectedMacroCell,
+                                active && { borderColor: m.color },
+                              ]}
+                            >
+                              <View style={styles.selectedMacroTop}>
+                                <View style={[styles.dotSmall, { backgroundColor: m.color }]} />
+                                <Text style={styles.selectedMacroLabel}>{m.shortLabel}</Text>
+                                {pct !== null && (
+                                  <Text style={[styles.selectedMacroPct, { color: m.color }]}>
+                                    {pct}%
+                                  </Text>
+                                )}
+                              </View>
+                              <Text style={styles.selectedMacroVal}>
+                                {val.toLocaleString("es-CL")}{" "}
+                                <Text style={styles.selectedMacroUnit}>{m.unit}</Text>
+                              </Text>
+                              {pct !== null && (
+                                <View style={styles.miniTrack}>
+                                  <View
+                                    style={[
+                                      styles.miniFill,
+                                      {
+                                        width: `${Math.min(100, pct)}%`,
+                                        backgroundColor: m.color,
+                                      },
+                                    ]}
+                                  />
+                                </View>
+                              )}
+                            </View>
+                          );
+                        })}
+                      </View>
+                    )}
+                  </View>
+                )}
               </View>
 
-              <View style={styles.metricRow}>
-                {metrics.map((item) => (
+              {/* Distribución Calórica de Macronutrientes */}
+              {energySplit.hasData && (
+                <View style={styles.splitCard}>
+                  <View style={styles.splitHeader}>
+                    <View style={styles.splitTitleRow}>
+                      <PieChart size={16} color={colors.primary} />
+                      <Text style={styles.splitTitle}>Balance calórico de tus macros</Text>
+                    </View>
+                    <Text style={styles.splitHint}>Promedio {period}d</Text>
+                  </View>
+                  <View style={styles.splitBar}>
+                    <View
+                      style={[
+                        styles.splitSegment,
+                        {
+                          width: `${energySplit.proteinPct}%`,
+                          backgroundColor: colors.protein,
+                        },
+                      ]}
+                    />
+                    <View
+                      style={[
+                        styles.splitSegment,
+                        {
+                          width: `${energySplit.carbsPct}%`,
+                          backgroundColor: colors.carbs,
+                        },
+                      ]}
+                    />
+                    <View
+                      style={[
+                        styles.splitSegment,
+                        {
+                          width: `${energySplit.fatPct}%`,
+                          backgroundColor: colors.fat,
+                        },
+                      ]}
+                    />
+                  </View>
+                  <View style={styles.splitLegendRow}>
+                    <View style={styles.splitLegendItem}>
+                      <View style={[styles.dot, { backgroundColor: colors.protein }]} />
+                      <Text style={styles.splitLegendText}>
+                        Proteína <Text style={styles.splitLegendBold}>{energySplit.proteinPct}%</Text>
+                      </Text>
+                    </View>
+                    <View style={styles.splitLegendItem}>
+                      <View style={[styles.dot, { backgroundColor: colors.carbs }]} />
+                      <Text style={styles.splitLegendText}>
+                        Carbos <Text style={styles.splitLegendBold}>{energySplit.carbsPct}%</Text>
+                      </Text>
+                    </View>
+                    <View style={styles.splitLegendItem}>
+                      <View style={[styles.dot, { backgroundColor: colors.fat }]} />
+                      <Text style={styles.splitLegendText}>
+                        Grasas <Text style={styles.splitLegendBold}>{energySplit.fatPct}%</Text>
+                      </Text>
+                    </View>
+                  </View>
+                </View>
+              )}
+
+              {/* Promedios Diarios con barra de cumplimiento vs Meta */}
+              <Text accessibilityRole="header" style={styles.sectionTitle}>
+                Tu promedio diario
+              </Text>
+              <Text style={styles.sectionDescription}>
+                {loggedDays
+                  ? `Solo considera ${
+                      loggedDays === 1
+                        ? "el día con comidas"
+                        : "los " + loggedDays + " días con comidas"
+                    }; comparado con tu meta diaria.`
+                  : "Aún no hay datos para calcular promedios."}
+              </Text>
+              <View style={styles.averageGrid}>
+                {metrics.map((item) => {
+                  const avg = data?.averages[item.key] ?? 0;
+                  const goal = targets?.[item.key];
+                  const pct =
+                    goal && goal > 0
+                      ? Math.round((avg / goal) * 100)
+                      : null;
+                  return (
+                    <View style={styles.averageCard} key={item.key}>
+                      <View style={styles.averageHeading}>
+                        <View style={[styles.dot, { backgroundColor: item.color }]} />
+                        <Text style={styles.averageLabel}>{item.label}</Text>
+                        {pct !== null && (
+                          <Text style={[styles.averagePct, { color: item.color }]}>
+                            {pct}%
+                          </Text>
+                        )}
+                      </View>
+                      <Text style={styles.averageValue}>
+                        {avg.toLocaleString("es-CL")}{" "}
+                        <Text style={styles.averageUnit}>{item.unit}</Text>
+                      </Text>
+                      {goal && goal > 0 && (
+                        <>
+                          <View style={styles.avgTrack}>
+                            <View
+                              style={[
+                                styles.avgFill,
+                                {
+                                  width: `${Math.min(100, pct ?? 0)}%`,
+                                  backgroundColor: item.color,
+                                },
+                              ]}
+                            />
+                          </View>
+                          <Text style={styles.avgGoalHint}>
+                            Meta: {Math.round(goal).toLocaleString("es-CL")} {item.unit}
+                          </Text>
+                        </>
+                      )}
+                    </View>
+                  );
+                })}
+              </View>
+
+              <View style={styles.sectionHeader}>
+                <Text accessibilityRole="header" style={styles.sectionTitle}>
+                  Día a día
+                </Text>
+                <Text style={styles.muted}>Más recientes primero</Text>
+              </View>
+              <View style={styles.daysCard}>
+                {visibleDays.map((day, index) => (
                   <Pressable
-                    key={item.key}
+                    key={day.date}
                     accessibilityRole="button"
-                    accessibilityLabel={"Ver tendencia de " + item.label}
-                    accessibilityState={{ selected: metric === item.key }}
-                    onPress={() => setMetric(item.key)}
-                    aria-pressed={metric === item.key}
-                    style={[
-                      styles.metricChip,
-                      metric === item.key && {
-                        backgroundColor: item.color,
-                        borderColor: item.color,
-                      },
+                    accessibilityLabel={"Ver registros del " + day.date}
+                    onPress={() => openDay(day.date)}
+                    style={({ pressed }) => [
+                      styles.dayRow,
+                      index > 0 && styles.dayBorder,
+                      pressed && { backgroundColor: colors.primaryLight },
                     ]}
                   >
                     <View
                       style={[
-                        styles.chipDot,
-                        {
-                          backgroundColor:
-                            metric === item.key ? "#FFFFFF" : item.color,
+                        styles.dateBadge,
+                        day.date === getDateKey() && {
+                          backgroundColor: colors.primaryLight,
                         },
                       ]}
-                    />
-                    <Text
-                      style={[
-                        styles.metricText,
-                        metric === item.key && { color: "#FFFFFF", fontWeight: "800" },
-                      ]}
                     >
-                      {item.label}
+                      <Text style={styles.dayLabel}>{day.dayLabel}</Text>
+                      <Text style={styles.dayNumber}>{Number(day.date.slice(8))}</Text>
+                    </View>
+                    <View style={styles.dayInfo}>
+                      <Text style={styles.dayTitle}>
+                        {day.date === getDateKey() ? "Hoy" : formatDate(day.date)}
+                      </Text>
+                      <Text style={styles.dayDetail}>
+                        {day.mealCount
+                          ? day.mealCount +
+                            (day.mealCount === 1 ? " comida" : " comidas") +
+                            " · " +
+                            Math.round(day.protein) +
+                            " g proteína"
+                          : "Sin registros"}
+                      </Text>
+                    </View>
+                    <Text style={styles.dayCalories}>
+                      {day.mealCount ? Math.round(day.calories).toLocaleString("es-CL") : "—"}
+                      <Text style={styles.averageUnit}> kcal</Text>
                     </Text>
+                    <ArrowUpRight size={16} color={colors.textMuted} />
                   </Pressable>
                 ))}
               </View>
-
-              <WeeklyMacroChart
-                days={data?.days || []}
-                metric={metric}
-                target={targets?.[metric]}
-                color={activeMetric.color}
-                unit={activeMetric.unit}
-                selectedDate={selected?.date || getDateKey()}
-                onSelectDay={(day) => setSelectedDate(day.date)}
-              />
-
-              {/* Panel enriquecido del Día Seleccionado */}
-              {selected && (
-                <View style={styles.selectedDay}>
-                  <View style={styles.selectedHeaderRow}>
-                    <View style={styles.selectedCopy}>
-                      <Text style={styles.selectedOverline}>DÍA SELECCIONADO</Text>
-                      <Text style={styles.dayTitle}>
-                        {selected.date === getDateKey()
-                          ? "Hoy"
-                          : selected.dayLabel + ", " + formatDate(selected.date)}
-                      </Text>
-                      <Text style={styles.selectedMeta}>
-                        {selected.mealCount
-                          ? `${selected.mealCount} ${
-                              selected.mealCount === 1 ? "comida registrada" : "comidas registradas"
-                            }`
-                          : "Sin comidas registradas este día"}
-                      </Text>
-                    </View>
-                    <Pressable
-                      accessibilityRole="button"
-                      accessibilityLabel={"Abrir día " + selected.date}
-                      onPress={() => openDay(selected.date)}
-                      style={styles.openButton}
-                    >
-                      <Text style={styles.link}>Ver día</Text>
-                      <ArrowUpRight size={16} color={colors.primary} />
-                    </Pressable>
-                  </View>
-
-                  {selected.mealCount > 0 && (
-                    <View style={styles.selectedMacrosGrid}>
-                      {metrics.map((m) => {
-                        const val = Math.round(selected[m.key]);
-                        const goal = targets?.[m.key];
-                        const pct = goal && goal > 0 ? Math.round((val / goal) * 100) : null;
-                        const active = m.key === metric;
-                        return (
-                          <View
-                            key={m.key}
-                            style={[
-                              styles.selectedMacroCell,
-                              active && { borderColor: m.color },
-                            ]}
-                          >
-                            <View style={styles.selectedMacroTop}>
-                              <View style={[styles.dotSmall, { backgroundColor: m.color }]} />
-                              <Text style={styles.selectedMacroLabel}>{m.shortLabel}</Text>
-                              {pct !== null && (
-                                <Text style={[styles.selectedMacroPct, { color: m.color }]}>
-                                  {pct}%
-                                </Text>
-                              )}
-                            </View>
-                            <Text style={styles.selectedMacroVal}>
-                              {val.toLocaleString("es-CL")}{" "}
-                              <Text style={styles.selectedMacroUnit}>{m.unit}</Text>
-                            </Text>
-                            {pct !== null && (
-                              <View style={styles.miniTrack}>
-                                <View
-                                  style={[
-                                    styles.miniFill,
-                                    {
-                                      width: `${Math.min(100, pct)}%`,
-                                      backgroundColor: m.color,
-                                    },
-                                  ]}
-                                />
-                              </View>
-                            )}
-                          </View>
-                        );
-                      })}
-                    </View>
-                  )}
-                </View>
-              )}
-            </View>
-          )}
-
-          {/* Distribución Calórica de Macronutrientes */}
-          {energySplit.hasData && (
-            <View style={styles.splitCard}>
-              <View style={styles.splitHeader}>
-                <View style={styles.splitTitleRow}>
-                  <PieChart size={16} color={colors.primary} />
-                  <Text style={styles.splitTitle}>Balance calórico de tus macros</Text>
-                </View>
-                <Text style={styles.splitHint}>Promedio {period}d</Text>
-              </View>
-              <View style={styles.splitBar}>
-                <View
-                  style={[
-                    styles.splitSegment,
-                    {
-                      width: `${energySplit.proteinPct}%`,
-                      backgroundColor: colors.protein,
-                    },
-                  ]}
-                />
-                <View
-                  style={[
-                    styles.splitSegment,
-                    {
-                      width: `${energySplit.carbsPct}%`,
-                      backgroundColor: colors.carbs,
-                    },
-                  ]}
-                />
-                <View
-                  style={[
-                    styles.splitSegment,
-                    {
-                      width: `${energySplit.fatPct}%`,
-                      backgroundColor: colors.fat,
-                    },
-                  ]}
-                />
-              </View>
-              <View style={styles.splitLegendRow}>
-                <View style={styles.splitLegendItem}>
-                  <View style={[styles.dot, { backgroundColor: colors.protein }]} />
-                  <Text style={styles.splitLegendText}>
-                    Proteína <Text style={styles.splitLegendBold}>{energySplit.proteinPct}%</Text>
-                  </Text>
-                </View>
-                <View style={styles.splitLegendItem}>
-                  <View style={[styles.dot, { backgroundColor: colors.carbs }]} />
-                  <Text style={styles.splitLegendText}>
-                    Carbos <Text style={styles.splitLegendBold}>{energySplit.carbsPct}%</Text>
-                  </Text>
-                </View>
-                <View style={styles.splitLegendItem}>
-                  <View style={[styles.dot, { backgroundColor: colors.fat }]} />
-                  <Text style={styles.splitLegendText}>
-                    Grasas <Text style={styles.splitLegendBold}>{energySplit.fatPct}%</Text>
-                  </Text>
-                </View>
-              </View>
-            </View>
-          )}
-
-          {/* Promedios Diarios con barra de cumplimiento vs Meta */}
-          <Text accessibilityRole="header" style={styles.sectionTitle}>
-            Tu promedio diario
-          </Text>
-          <Text style={styles.sectionDescription}>
-            {loggedDays
-              ? `Solo considera ${
-                  loggedDays === 1
-                    ? "el día con comidas"
-                    : "los " + loggedDays + " días con comidas"
-                }; comparado con tu meta diaria.`
-              : "Aún no hay datos para calcular promedios."}
-          </Text>
-          <View style={styles.averageGrid}>
-            {metrics.map((item) => {
-              const avg = loggedDays ? data?.averages[item.key] ?? 0 : null;
-              const goal = targets?.[item.key];
-              const pct =
-                avg !== null && goal && goal > 0
-                  ? Math.round((avg / goal) * 100)
-                  : null;
-              return (
-                <View style={styles.averageCard} key={item.key}>
-                  <View style={styles.averageHeading}>
-                    <View style={[styles.dot, { backgroundColor: item.color }]} />
-                    <Text style={styles.averageLabel}>{item.label}</Text>
-                    {pct !== null && (
-                      <Text style={[styles.averagePct, { color: item.color }]}>
-                        {pct}%
-                      </Text>
-                    )}
-                  </View>
-                  <Text style={styles.averageValue}>
-                    {avg !== null ? avg.toLocaleString("es-CL") : "—"}{" "}
-                    <Text style={styles.averageUnit}>{item.unit}</Text>
-                  </Text>
-                  {goal && goal > 0 && (
-                    <>
-                      <View style={styles.avgTrack}>
-                        <View
-                          style={[
-                            styles.avgFill,
-                            {
-                              width: `${Math.min(100, pct ?? 0)}%`,
-                              backgroundColor: item.color,
-                            },
-                          ]}
-                        />
-                      </View>
-                      <Text style={styles.avgGoalHint}>
-                        Meta: {Math.round(goal).toLocaleString("es-CL")} {item.unit}
-                      </Text>
-                    </>
-                  )}
-                </View>
-              );
-            })}
-          </View>
-
-          <View style={styles.sectionHeader}>
-            <Text accessibilityRole="header" style={styles.sectionTitle}>
-              Día a día
-            </Text>
-            <Text style={styles.muted}>Más recientes primero</Text>
-          </View>
-          <View style={styles.daysCard}>
-            {visibleDays.map((day, index) => (
-              <Pressable
-                key={day.date}
-                accessibilityRole="button"
-                accessibilityLabel={"Ver registros del " + day.date}
-                onPress={() => openDay(day.date)}
-                style={({ pressed }) => [
-                  styles.dayRow,
-                  index > 0 && styles.dayBorder,
-                  pressed && { backgroundColor: colors.primaryLight },
-                ]}
-              >
-                <View
-                  style={[
-                    styles.dateBadge,
-                    day.date === getDateKey() && {
-                      backgroundColor: colors.primaryLight,
-                    },
-                  ]}
+              {period > 7 && (
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => setShowAllDays((value) => !value)}
+                  style={styles.moreButton}
                 >
-                  <Text style={styles.dayLabel}>{day.dayLabel}</Text>
-                  <Text style={styles.dayNumber}>{Number(day.date.slice(8))}</Text>
-                </View>
-                <View style={styles.dayInfo}>
-                  <Text style={styles.dayTitle}>
-                    {day.date === getDateKey() ? "Hoy" : formatDate(day.date)}
+                  <Text style={styles.link}>
+                    {showAllDays ? "Mostrar menos días" : "Ver los 30 días"}
                   </Text>
-                  <Text style={styles.dayDetail}>
-                    {day.mealCount
-                      ? day.mealCount +
-                        (day.mealCount === 1 ? " comida" : " comidas") +
-                        " · " +
-                        Math.round(day.protein) +
-                        " g proteína"
-                      : "Sin registros"}
-                  </Text>
-                </View>
-                <Text style={styles.dayCalories}>
-                  {day.mealCount ? Math.round(day.calories).toLocaleString("es-CL") : "—"}
-                  <Text style={styles.averageUnit}> kcal</Text>
-                </Text>
-                <ArrowUpRight size={16} color={colors.textMuted} />
-              </Pressable>
-            ))}
-          </View>
-          {period > 7 && (
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => setShowAllDays((value) => !value)}
-              style={styles.moreButton}
-            >
-              <Text style={styles.link}>
-                {showAllDays ? "Mostrar menos días" : "Ver los 30 días"}
-              </Text>
-            </Pressable>
+                </Pressable>
+              )}
+            </>
           )}
-
           <View style={styles.exportCard}>
             <View style={styles.exportCopy}>
               <Text style={styles.exportTitle}>Comparte tu progreso</Text>
@@ -570,6 +575,8 @@ const styles = StyleSheet.create({
   content: { ...layout.page },
   loading: { paddingVertical: 60, alignItems: "center", gap: 16 },
   muted: { fontSize: 11, lineHeight: 16, color: colors.textSecondary },
+  sectionChoice: { marginBottom: 14 },
+  periodChoice: { width: 160 },
   periodRow: {
     flexDirection: "row",
     flexWrap: "wrap",
@@ -578,23 +585,6 @@ const styles = StyleSheet.create({
     gap: 12,
     marginBottom: 20,
   },
-  segment: {
-    flexDirection: "row",
-    backgroundColor: colors.surfaceMuted,
-    borderRadius: 14,
-    padding: 4,
-    borderWidth: 1,
-    borderColor: colors.cardBorder,
-  },
-  periodButton: {
-    minHeight: 42,
-    paddingHorizontal: 22,
-    justifyContent: "center",
-    borderRadius: 11,
-  },
-  periodActive: { backgroundColor: colors.card, ...shadows.sm },
-  periodText: { color: colors.textSecondary, fontSize: 13, fontWeight: "600" },
-  periodTextActive: { color: colors.primaryDark, fontWeight: "800" },
   periodDate: { color: colors.textSecondary, fontSize: 12, fontWeight: "600" },
   summary: {
     backgroundColor: colors.forest,
@@ -654,8 +644,7 @@ const styles = StyleSheet.create({
     overflow: "hidden",
   },
   consistencyFill: { height: "100%", backgroundColor: colors.mint, borderRadius: 3 },
-  summaryNote: { color: "#CEE1D6", fontSize: 11, lineHeight: 17, marginTop: 12 },
-  empty: { marginBottom: 24 },
+  empty: { gap: 10, marginBottom: 24 },
   chartCard: {
     backgroundColor: colors.card,
     padding: 18,
@@ -664,13 +653,6 @@ const styles = StyleSheet.create({
     borderColor: colors.cardBorder,
     marginBottom: 22,
     ...shadows.card,
-  },
-  chartOverline: {
-    fontSize: 10,
-    fontWeight: "800",
-    color: colors.primary,
-    letterSpacing: 1,
-    marginBottom: 2,
   },
   chartHeaderIcon: {
     width: 36,

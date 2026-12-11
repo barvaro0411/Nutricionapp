@@ -14,7 +14,6 @@ import {
 import { useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
-  ArrowLeft,
   Check,
   Copy,
   Plus,
@@ -22,7 +21,7 @@ import {
   Trash2,
   X,
 } from "lucide-react-native";
-import { PageHeading, StateCard } from "@/components/common/AppUI";
+import { PageBackHeader, StateCard } from "@/components/common/AppUI";
 import { colors, layout } from "@/constants/colors";
 import { useShoppingList } from "@/hooks/useShoppingList";
 import { SHOPPING_CATEGORY_LABELS, ShoppingUnit } from "@/types/recipe";
@@ -155,18 +154,11 @@ export default function ShoppingListScreen() {
       ]}
       keyboardShouldPersistTaps="handled"
     >
-      <View style={styles.topNav}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Volver a recetas"
-          onPress={() => (router.canGoBack() ? router.back() : router.replace("/recipes"))}
-          style={styles.back}
-        >
-          <ArrowLeft size={18} color={colors.primary} />
-          <Text style={styles.backText}>Recetas</Text>
-        </Pressable>
-
-        {pendingCount > 0 && (
+      <PageBackHeader
+        title="Lista de compras"
+        backLabel="Volver a recetas"
+        onBack={() => router.canGoBack() ? router.back() : router.replace("/recipes")}
+        trailing={pendingCount > 0 && (
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Copiar o compartir lista de compras"
@@ -174,20 +166,17 @@ export default function ShoppingListScreen() {
             style={styles.shareBtn}
           >
             <Copy size={15} color={colors.primary} />
-            <Text style={styles.shareBtnText}>Copiar lista</Text>
+            <Text style={styles.shareBtnText}>Copiar</Text>
           </Pressable>
         )}
-      </View>
-
-      <PageHeading
-        eyebrow="Supermercado inteligente"
-        title="Lista de Compras"
-        description={`${pendingCount} por comprar${checkedItems.length > 0 ? ` · ${checkedItems.length} comprados` : ""}. Los ingredientes repetidos de tus recetas se suman solos.`}
       />
+      <Text style={styles.listStatus}>
+        {pendingCount} por comprar{checkedItems.length > 0 ? ` · ${checkedItems.length} comprados` : ""}
+      </Text>
 
       {/* Alta manual rápida */}
       <View style={styles.addCard}>
-        <Text style={styles.addTitle}>Agregar producto manual</Text>
+        <Text style={styles.addTitle}>Agregar producto</Text>
         <TextInput
           style={styles.nameInput}
           placeholder="Ej: Palta, Papel absorbente, Yogur..."
@@ -409,22 +398,9 @@ export default function ShoppingListScreen() {
 }
 
 const styles = StyleSheet.create({
+  listStatus: { color: colors.textSecondary, fontSize: 14, marginBottom: 14 },
   root: { flex: 1, backgroundColor: colors.background },
   content: { ...layout.narrowPage },
-  topNav: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    marginBottom: 14,
-  },
-  back: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    minHeight: 44,
-    paddingRight: 8,
-  },
-  backText: { fontSize: 14, fontWeight: "700", color: colors.primary },
   shareBtn: {
     flexDirection: "row",
     alignItems: "center",
@@ -452,7 +428,7 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     paddingHorizontal: 12,
     paddingVertical: 11,
-    fontSize: 14,
+    fontSize: 16,
     color: colors.text,
     marginBottom: 10,
   },

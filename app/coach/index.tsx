@@ -91,15 +91,6 @@ export default function CoachChatScreen() {
     : live.active
     ? "listening"
     : "ready";
-  const buddyStatus = isBusy
-    ? "Preparando ideas y registros para ti…"
-    : buddyMood === "speaking"
-    ? "Tengo algo para contarte"
-    : live.active
-    ? "Estoy contigo. Te escucho"
-    : "Un paso a la vez, juntos";
-
-
   useEffect(() => {
     if (messages.length || isBusy || live.draft.user || live.draft.assistant)
       scrollViewRef.current?.scrollToEnd({ animated: true });
@@ -360,22 +351,21 @@ export default function CoachChatScreen() {
       style={styles.container}
     >
       {/* Top Header */}
-      <View style={[styles.header, { paddingTop: Math.max(insets.top, 12) }]}>
-        <TouchableOpacity
-          accessibilityRole="button"
-          accessibilityLabel="Volver al inicio"
-          style={styles.backBtn}
-          onPress={() =>
-            withinTabs ? router.navigate("/(tabs)") : router.canGoBack() ? router.back() : router.replace("/(tabs)")
-          }
-        >
-          <ArrowLeft size={20} color={colors.primary} />
-        </TouchableOpacity>
+      <View style={[styles.header, { paddingTop: withinTabs ? 10 : Math.max(insets.top, 12) }]}>
+        {!withinTabs && (
+          <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel="Volver al inicio"
+            style={styles.backBtn}
+            onPress={() =>
+              router.canGoBack() ? router.back() : router.replace("/(tabs)")
+            }
+          >
+            <ArrowLeft size={20} color={colors.primary} />
+          </TouchableOpacity>
+        )}
         <View style={styles.headerCenter}>
           <Text accessibilityRole="header" style={styles.headerTitle}>Coach IA</Text>
-          <Text style={styles.headerSubtitle}>
-            Ideas para tu rutina, por texto y voz
-          </Text>
         </View>
         <View style={styles.headerRightGroup}>
           <TouchableOpacity
@@ -391,7 +381,7 @@ export default function CoachChatScreen() {
               <Moon size={18} color={colors.primary} />
             )}
           </TouchableOpacity>
-          {messages.length > 0 ? (
+          {messages.length > 0 && (
             <TouchableOpacity
               style={styles.clearBtn}
               accessibilityRole="button"
@@ -401,10 +391,6 @@ export default function CoachChatScreen() {
             >
               <Trash2 size={18} color={colors.textSecondary} />
             </TouchableOpacity>
-          ) : (
-            <View style={styles.headerIcon}>
-              <Sparkles size={20} color={colors.primaryAccent} />
-            </View>
           )}
         </View>
       </View>
@@ -431,15 +417,6 @@ export default function CoachChatScreen() {
         contentContainerStyle={styles.messagesContent}
         keyboardShouldPersistTaps="handled"
       >
-        <View style={styles.companionCard}>
-          <CoachBuddy mood={buddyMood} />
-          <View style={styles.companionCopy}>
-            <Text style={styles.companionEyebrow}>TU COMPAÑERO DE CADA DÍA</Text>
-            <Text style={styles.companionTitle}>Pequeñas ideas. Grandes hábitos.</Text>
-            <View style={styles.statusRow}><View style={styles.statusDot} /><Text style={styles.companionStatus} accessibilityLiveRegion="polite">{buddyStatus}</Text></View>
-          </View>
-        </View>
-        {/* Mensaje de bienvenida inicial si no hay historial */}
         {error && (
           <StateCard
             title="No pudimos cargar la conversación"
@@ -451,11 +428,12 @@ export default function CoachChatScreen() {
           <ActivityIndicator color={colors.primary} style={{ marginTop: 30 }} />
         )}
         {messages.length === 0 && !isLoading && !error && (
-          <View style={styles.welcomeCard}>
-            <Text style={styles.welcomeTitle}>¿Qué hacemos hoy?</Text>
-            <Text style={styles.welcomeDesc}>
-              Elige una idea o escribe tu pregunta. Usaré tus registros y metas para orientarte.
-            </Text>
+          <View style={styles.companionCard}>
+            <CoachBuddy mood={buddyMood} />
+            <View style={styles.companionCopy}>
+              <Text accessibilityRole="header" style={styles.companionTitle}>¿Qué quieres revisar?</Text>
+              <Text style={styles.companionDescription}>Pregunta sobre tus comidas, tus metas o qué preparar hoy.</Text>
+            </View>
           </View>
         )}
 
@@ -653,7 +631,7 @@ export default function CoachChatScreen() {
           <TextInput
             style={styles.textInput}
             accessibilityLabel="Mensaje para el asistente"
-            placeholder="Pregúntale a tu Coach..."
+            placeholder="Escribe tu pregunta…"
             editable={!isBusy && !live.active && !error}
             placeholderTextColor={colors.textMuted}
             value={inputText}
@@ -690,10 +668,9 @@ const styles = StyleSheet.create({
   },
   header: {
     flexDirection: "row",
-    justifyContent: "space-between",
+    gap: 12,
     alignItems: "center",
-    paddingTop: Platform.OS === "ios" ? 48 : 20,
-    paddingBottom: 14,
+    paddingBottom: 10,
     paddingHorizontal: 16,
     backgroundColor: colors.card,
     borderBottomWidth: 1,
@@ -706,14 +683,6 @@ const styles = StyleSheet.create({
     alignItems: "center",
     backgroundColor: colors.primaryLight,
     borderRadius: 14,
-  },
-  headerIcon: {
-    width: 40,
-    height: 40,
-    borderRadius: 13,
-    backgroundColor: colors.primaryLight,
-    alignItems: "center",
-    justifyContent: "center",
   },
   headerRightGroup: {
     flexDirection: "row",
@@ -743,60 +712,23 @@ const styles = StyleSheet.create({
   headerCenter: {
     flex: 1,
     minWidth: 0,
-    alignItems: "center",
+    alignItems: "flex-start",
   },
   headerTitle: {
-    fontSize: 16,
+    fontSize: 21,
     fontWeight: "800",
     color: colors.text,
   },
-  headerSubtitle: {
-    fontSize: 11,
-    color: colors.textSecondary,
-    marginTop: 2,
-  },
   companionCard: { flexDirection: "row", alignItems: "center", marginBottom: 16, padding: 12, borderRadius: 22, backgroundColor: colors.primaryGhost, borderWidth: 1, borderColor: colors.cardBorder, gap: 10 },
   companionCopy: { flex: 1, minWidth: 0, gap: 6 },
-  companionEyebrow: { color: colors.primaryDark, fontSize: 9.5, fontWeight: "800", letterSpacing: 1 },
-  companionTitle: { color: colors.text, fontSize: 16, fontWeight: "800", lineHeight: 21 },
-  statusRow: { flexDirection: "row", alignItems: "center", gap: 6 },
-  statusDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.primaryAccent },
-  companionStatus: { flex: 1, color: colors.textSecondary, fontSize: 11, lineHeight: 16 },
+  companionTitle: { color: colors.text, fontSize: 19, fontWeight: "800", lineHeight: 24 },
+  companionDescription: { color: colors.textSecondary, fontSize: 13, lineHeight: 19 },
   messagesList: {
     flex: 1,
   },
   messagesContent: {
     padding: 16,
     paddingBottom: 24,
-  },
-  welcomeCard: {
-    paddingHorizontal: 2,
-    alignItems: "flex-start",
-    marginVertical: 8,
-  },
-  welcomeIconWrap: {
-    width: 40,
-    height: 40,
-    borderRadius: 13,
-    backgroundColor: colors.primaryLight,
-    justifyContent: "center",
-    alignItems: "center",
-    marginBottom: 12,
-  },
-  welcomeIcon: {
-    fontSize: 44,
-    marginBottom: 10,
-  },
-  welcomeTitle: {
-    fontSize: 18,
-    fontWeight: "800",
-    color: colors.text,
-    marginBottom: 6,
-  },
-  welcomeDesc: {
-    fontSize: 13,
-    color: colors.textSecondary,
-    lineHeight: 19,
   },
   messageRow: {
     flexDirection: "row",
@@ -927,7 +859,7 @@ const styles = StyleSheet.create({
   textInput: {
     flex: 1,
     minWidth: 0,
-    fontSize: 14,
+    fontSize: 16,
     color: colors.text,
     maxHeight: 120,
     paddingTop: Platform.OS === "ios" ? 6 : 8,

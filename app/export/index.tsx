@@ -20,7 +20,7 @@ import {
 } from "@/services/nutritionistReportService";
 import { buildNutritionistReportHtml } from "@/utils/reportPdf";
 import { colors, layout } from "@/constants/colors";
-import { PageBackHeader } from "@/components/common/AppUI";
+import { PageBackHeader, ChoiceBar } from "@/components/common/AppUI";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 export default function ExportReportScreen() {
@@ -128,34 +128,22 @@ export default function ExportReportScreen() {
   return (
     <ScrollView style={styles.container} contentContainerStyle={[styles.content, { paddingTop: Math.max(insets.top, 20), paddingBottom: Math.max(insets.bottom, 24) + 24 }]}>
       {/* Top Nav */}
-      <PageBackHeader title="Informe Nutricional" backLabel="Volver a mi perfil" onBack={() => router.canGoBack() ? router.back() : router.replace("/(tabs)/settings")} />
+      <PageBackHeader title="Exportar registros" backLabel="Volver a mi perfil" onBack={() => router.canGoBack() ? router.back() : router.replace("/(tabs)/settings")} />
 
       <Text style={styles.subtitle}>
-        Exporta tus promedios reales y desglose de comidas para enviárselo directamente a tu nutricionista o médico tratante.
+        Descarga tus comidas y promedios en PDF o CSV.
       </Text>
 
-      {/* Selector de Rango */}
-      <View style={styles.rangeRow}>
-        <TouchableOpacity
-          accessibilityRole="button" accessibilityLabel="Informe de 7 días" aria-pressed={daysBack === 7}
-          style={[styles.rangeBtn, daysBack === 7 && styles.rangeBtnActive]}
-          onPress={() => setDaysBack(7)}
-        >
-          <Text style={[styles.rangeBtnText, daysBack === 7 && styles.rangeBtnTextActive]}>
-            7 días
-          </Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          accessibilityRole="button" accessibilityLabel="Informe de 30 días" aria-pressed={daysBack === 30}
-          style={[styles.rangeBtn, daysBack === 30 && styles.rangeBtnActive]}
-          onPress={() => setDaysBack(30)}
-        >
-          <Text style={[styles.rangeBtnText, daysBack === 30 && styles.rangeBtnTextActive]}>
-            30 días
-          </Text>
-        </TouchableOpacity>
-      </View>
+      <ChoiceBar
+        options={[
+          { value: 7, label: "7 días", accessibilityLabel: "Informe de 7 días" },
+          { value: 30, label: "30 días", accessibilityLabel: "Informe de 30 días" },
+        ]}
+        value={daysBack}
+        onChange={setDaysBack}
+        label="Periodo del informe"
+        style={styles.rangeChoice}
+      />
 
       {error && <Text accessibilityRole="alert" style={styles.subtitle}>{error}</Text>}
       {loading ? (
@@ -228,6 +216,7 @@ export default function ExportReportScreen() {
 }
 
 const styles = StyleSheet.create({
+  rangeChoice: { marginBottom: 16 },
   container: {
     flex: 1,
     backgroundColor: colors.background,
@@ -261,33 +250,6 @@ const styles = StyleSheet.create({
     color: colors.textSecondary,
     marginBottom: 16,
     lineHeight: 18,
-  },
-  rangeRow: {
-    flexDirection: "row",
-    gap: 8,
-    marginBottom: 20,
-  },
-  rangeBtn: {
-    flex: 1,
-    paddingVertical: 10,
-    backgroundColor: colors.card,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: colors.cardBorder,
-    alignItems: "center",
-  },
-  rangeBtnActive: {
-    backgroundColor: colors.primaryLight,
-    borderColor: colors.primary,
-  },
-  rangeBtnText: {
-    fontSize: 12,
-    fontWeight: "600",
-    color: colors.textSecondary,
-  },
-  rangeBtnTextActive: {
-    color: colors.primaryDark,
-    fontWeight: "800",
   },
   summaryCard: {
     backgroundColor: colors.card,

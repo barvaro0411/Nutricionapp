@@ -18,8 +18,8 @@ test.skip(!!process.env.PLAYWRIGHT_BASE_URL, "Estas pruebas simulan el backend d
 test.use({ serviceWorkers: "block" });
 
 for (const { button, capture } of [
-  { button: "Tomar Foto Ahora", capture: "environment" },
-  { button: "Elegir de mi Galería", capture: null },
+  { button: "Tomar foto", capture: "environment" },
+  { button: "Elegir de la galería", capture: null },
 ]) {
   test(`${button}: analiza, corrige la porción y muestra la comida guardada en el diario`, async ({ page }) => {
     let uploadedPath: string | undefined;
@@ -96,7 +96,7 @@ for (const { button, capture } of [
 
     const [chooser] = await Promise.all([
       page.waitForEvent("filechooser"),
-      page.getByText(button, { exact: true }).click(),
+      page.getByRole("button", { name: button, exact: true }).click(),
     ]);
     const actualCapture = await chooser.element().getAttribute("capture");
     expect(actualCapture).toBe(capture);

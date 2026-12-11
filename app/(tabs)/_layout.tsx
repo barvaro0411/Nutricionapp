@@ -18,11 +18,16 @@ export default function TabLayout() {
       tabBar={props => <AppTabBar {...props} />}
       screenOptions={{
         tabBarActiveTintColor: colors.primary,
-        headerTitle: () => <View style={styles.brand}><View style={styles.brandIcon}><Leaf size={20} color={colors.primary}/></View><View><Text style={styles.brandText}>Nutrición IA</Text><Text style={styles.brandTagline}>Comer bien, a tu ritmo</Text></View></View>,
+        headerTitle: () => (
+          <View style={styles.brand}>
+            <View style={styles.brandIcon}><Leaf size={19} color={colors.mint} /></View>
+            <Text style={styles.brandText}>Nutrición IA</Text>
+          </View>
+        ),
         headerRight: () => <Pressable accessibilityRole="button" accessibilityLabel="Abrir mi perfil" onPress={() => router.push("/(tabs)/settings")} style={({ pressed }) => [styles.profileShortcut, pressed && { opacity: 0.7 }]}><Text style={styles.profileInitial}>{fullName?.trim().charAt(0).toUpperCase() || "N"}</Text></Pressable>,
         tabBarStyle: { height: appTabBarHeight(insets.bottom, wide) },
         headerStyle: {
-          backgroundColor: colors.background,
+          backgroundColor: colors.card,
           elevation: 0,
           shadowOpacity: 0,
           borderBottomWidth: 1,
@@ -116,9 +121,8 @@ export default function TabLayout() {
 
 const styles = StyleSheet.create({
   brand: { flexDirection: "row", alignItems: "center", gap: 8 },
-  brandIcon: { width: 36, height: 36, borderRadius: 12, backgroundColor: colors.primaryLight, alignItems: "center", justifyContent: "center" },
+  brandIcon: { width: 34, height: 34, borderRadius: 11, backgroundColor: colors.forest, alignItems: "center", justifyContent: "center" },
   brandText: { fontSize: 17, fontWeight: "800", letterSpacing: -0.5, color: colors.text },
-  brandTagline: { fontSize: 9, color: colors.textSecondary, marginTop: 2 },
   profileShortcut: { width: 44, height: 44, borderRadius: 15, backgroundColor: colors.primaryLight, alignItems: "center", justifyContent: "center", marginRight: 16, borderWidth: 1, borderColor: colors.cardBorder },
   profileInitial: { color: colors.primaryDark, fontSize: 16, fontWeight: "800" },
 });

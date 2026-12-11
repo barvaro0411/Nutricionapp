@@ -7,9 +7,51 @@ import {
   StyleSheet,
   ActivityIndicator,
   TextInputProps,
+  type StyleProp,
+  type ViewStyle,
 } from "react-native";
 import { Eye, EyeOff, AlertCircle, ArrowLeft } from "lucide-react-native";
-import { colors } from "@/constants/colors";
+import { colors, radius } from "@/constants/colors";
+
+export function ChoiceBar<Key extends string | number>({
+  options,
+  value,
+  onChange,
+  label,
+  style,
+  disabled,
+}: {
+  options: readonly { value: Key; label: string; accessibilityLabel?: string }[];
+  value: Key;
+  onChange: (value: Key) => void;
+  label: string;
+  style?: StyleProp<ViewStyle>;
+  disabled?: boolean;
+}) {
+  return (
+    <View role="group" accessibilityLabel={label} style={[styles.choiceBar, style]}>
+      {options.map((option) => {
+        const selected = option.value === value;
+        return (
+          <Pressable
+            key={option.value}
+            accessibilityRole="button"
+            accessibilityLabel={option.accessibilityLabel ?? option.label}
+            accessibilityState={{ selected, disabled }}
+            disabled={disabled}
+            aria-pressed={selected}
+            onPress={() => onChange(option.value)}
+            style={({ pressed }) => [styles.choice, selected && styles.choiceSelected, pressed && styles.pressed]}
+          >
+            <Text style={[styles.choiceText, selected && styles.choiceTextSelected]}>
+              {option.label}
+            </Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
 
 export function PageBackHeader({ title, onBack, backLabel = "Volver", trailing, disabled }: {
   title: string; onBack: () => void; backLabel?: string; trailing?: React.ReactNode; disabled?: boolean;
@@ -174,14 +216,38 @@ export function StateCard({
 }
 
 const styles = StyleSheet.create({
+  choiceBar: {
+    flexDirection: "row",
+    gap: 3,
+    padding: 3,
+    backgroundColor: colors.surfaceMuted,
+    borderWidth: 1,
+    borderColor: colors.cardBorder,
+    borderRadius: radius.md,
+  },
+  choice: {
+    flex: 1,
+    minWidth: 0,
+    minHeight: 44,
+    paddingHorizontal: 5,
+    paddingVertical: 5,
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: "transparent",
+  },
+  choiceSelected: { backgroundColor: colors.card, borderColor: colors.cardBorder },
+  choiceText: { color: colors.textSecondary, fontSize: 12, lineHeight: 16, fontWeight: "600", textAlign: "center" },
+  choiceTextSelected: { color: colors.primaryDark, fontWeight: "800" },
   backHeader: { flexDirection: "row", alignItems: "center", gap: 12, marginBottom: 20, minHeight: 44 },
-  backControl: { width: 44, height: 44, borderRadius: 14, backgroundColor: colors.primaryLight, alignItems: "center", justifyContent: "center" },
+  backControl: { width: 44, height: 44, borderRadius: radius.md, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.cardBorder, alignItems: "center", justifyContent: "center" },
   backTitle: { flex: 1, minWidth: 0, fontSize: 20, lineHeight: 26, fontWeight: "800", letterSpacing: -0.4, color: colors.text },
   headingRow: {
     flexDirection: "row",
     alignItems: "center",
     gap: 12,
-    marginBottom: 24,
+    marginBottom: 17,
   },
   headingText: { flex: 1, minWidth: 0 },
   eyebrow: {
@@ -193,8 +259,8 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   heading: {
-    fontSize: 29,
-    lineHeight: 35,
+    fontSize: 30,
+    lineHeight: 36,
     letterSpacing: -1,
     fontWeight: "800",
     color: colors.text,
@@ -203,14 +269,14 @@ const styles = StyleSheet.create({
     fontSize: 14,
     lineHeight: 21,
     color: colors.textSecondary,
-    marginTop: 8,
+    marginTop: 5,
   },
   button: {
     minHeight: 52,
     paddingVertical: 14,
     paddingHorizontal: 18,
-    backgroundColor: colors.primary,
-    borderRadius: 14,
+    backgroundColor: colors.forest,
+    borderRadius: radius.md,
     flexDirection: "row",
     justifyContent: "center",
     alignItems: "center",
@@ -244,8 +310,8 @@ const styles = StyleSheet.create({
     alignItems: "center",
     borderWidth: 1,
     borderColor: colors.cardBorder,
-    borderRadius: 12,
-    backgroundColor: colors.background,
+    borderRadius: radius.md,
+    backgroundColor: colors.card,
   },
   inputFocused: { borderColor: colors.primary, backgroundColor: colors.card },
   input: {

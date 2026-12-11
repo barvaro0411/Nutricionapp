@@ -59,11 +59,21 @@ import {
 } from "@/utils/nutritionCalculator";
 import { QuickWeightModal } from "@/components/profile/QuickWeightModal";
 import { CustomGoalsModal } from "@/components/profile/CustomGoalsModal";
-import { PageHeading, AppButton, FormField } from "@/components/common/AppUI";
+import { PageHeading, AppButton, FormField, ChoiceBar } from "@/components/common/AppUI";
 import { colors, layout } from "@/constants/colors";
+
+const sections = [
+  { value: "account", label: "Cuenta" },
+  { value: "goals", label: "Metas" },
+  { value: "preferences", label: "Ajustes" },
+  { value: "data", label: "Mis datos" },
+] as const;
+
+type Section = (typeof sections)[number]["value"];
 
 export default function SettingsScreen() {
   const router = useRouter();
+  const [section, setSection] = useState<Section>("account");
   const { user, profile, signOut, updateProfile, deleteAccount, loading } = useAuth();
   const { isPro, scansRemaining, maxFreeScans } = useSubscription();
   const {
@@ -77,7 +87,7 @@ export default function SettingsScreen() {
   const { hasConsent, setConsent, isUpdating: isUpdatingConsent } = useAiConsent();
   const { stats, logWeight, updateTargetWeight } = useWeightTracker();
   const { data: dailyNutrition } = useDailyNutrition();
-  const { mode: themeMode, isDark, setMode: setThemeMode } = useThemeStore();
+  const { mode: themeMode, setMode: setThemeMode } = useThemeStore();
 
   const [reminders, setReminders] = useState<MealReminderConfig[]>(
     DEFAULT_CHILEAN_REMINDERS
@@ -282,663 +292,666 @@ export default function SettingsScreen() {
 
   return (
     <ScrollView style={styles.root} contentContainerStyle={styles.content}>
-      <PageHeading
-        eyebrow="A tu medida"
-        title="Tu espacio"
-        description="Administra tu perfil, tus metas y los hábitos que quieres mantener."
-      />
+      <PageHeading title="Tu perfil" />
+      <ChoiceBar options={sections} value={section} onChange={setSection} label="Secciones de perfil" style={styles.sections} />
 
-      {/* Tarjeta de Identidad / Avatar */}
-      <View style={styles.profileCard}>
-        <View style={styles.profileRow}>
-          <View style={styles.avatar}>
-            <Text style={styles.avatarText}>
-              {(profile?.full_name || user?.email || "U")
-                .charAt(0)
-                .toUpperCase()}
-            </Text>
-          </View>
-          <View style={styles.identity}>
-            <Text style={styles.name}>{profile?.full_name || "Tu perfil"}</Text>
-            <Text selectable numberOfLines={1} style={styles.email}>
-              {user?.email}
-            </Text>
-          </View>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Editar mi nombre"
-            style={styles.editButton}
-            onPress={() => {
-              setName(profile?.full_name || "");
-              setEditing(true);
-              setEditError(null);
-            }}
-          >
-            <Pencil size={17} color={colors.mint} />
-          </Pressable>
-        </View>
-        {user?.email_confirmed_at && (
-          <View style={styles.verified}>
-            <CheckCircle2 size={13} color={colors.mint} />
-            <Text style={styles.verifiedText}>Correo verificado</Text>
-          </View>
-        )}
-      </View>
-
-      {/* Tarjeta de Suscripción NutriIA Pro */}
-      <View style={styles.proCard}>
-        <View style={styles.proCardHeader}>
-          <View style={styles.proCardHeaderLeft}>
-            <View style={styles.proIconBadge}>
-              <Sparkles size={16} color="#4F46E5" />
+      {section === "account" && (
+        <>
+          {/* Tarjeta de Identidad / Avatar */}
+          <View style={styles.profileCard}>
+            <View style={styles.profileRow}>
+              <View style={styles.avatar}>
+                <Text style={styles.avatarText}>
+                  {(profile?.full_name || user?.email || "U")
+                    .charAt(0)
+                    .toUpperCase()}
+                </Text>
+              </View>
+              <View style={styles.identity}>
+                <Text style={styles.name}>{profile?.full_name || "Tu perfil"}</Text>
+                <Text selectable numberOfLines={1} style={styles.email}>
+                  {user?.email}
+                </Text>
+              </View>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Editar mi nombre"
+                style={styles.editButton}
+                onPress={() => {
+                  setName(profile?.full_name || "");
+                  setEditing(true);
+                  setEditError(null);
+                }}
+              >
+                <Pencil size={17} color={colors.mint} />
+              </Pressable>
             </View>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.proCardTitle}>
-                {isPro ? "NutriIA Pro Activo 🌟" : "Plan Básico (Gratuito)"}
-              </Text>
-              <Text style={styles.proCardSub}>
-                {isPro
-                  ? "Escaneos y coach en vivo sin restricciones."
-                  : `${scansRemaining} de ${maxFreeScans} escaneos disponibles hoy`}
-              </Text>
-            </View>
-          </View>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={isPro ? "Ver detalles de mi plan Pro" : "Mejorar a NutriIA Pro"}
-            style={[styles.proActionBtn, isPro && styles.proActionBtnActive]}
-            onPress={() => router.push("/paywall")}
-          >
-            <Text style={[styles.proActionBtnText, isPro && styles.proActionBtnTextActive]}>
-              {isPro ? "Ver plan" : "Mejorar"}
-            </Text>
-          </Pressable>
-        </View>
-      </View>
-
-      {/* Editor de Nombre en Modal/Inline */}
-      {editing && (
-        <View style={styles.editor}>
-          <FormField
-            label="Nombre completo"
-            value={name}
-            onChangeText={setName}
-            maxLength={80}
-            editable={!loading}
-          />
-          {editError && (
-            <Text accessibilityRole="alert" style={styles.error}>
-              {editError}
-            </Text>
-          )}
-          <View style={styles.editorActions}>
-            <View style={styles.editorButton}>
-              <AppButton
-                title="Cancelar"
-                onPress={() => setEditing(false)}
-                secondary
-                disabled={loading}
-              />
-            </View>
-            <View style={styles.editorButton}>
-              <AppButton
-                title="Guardar nombre"
-                onPress={() => void saveName()}
-                loading={loading}
-              />
-            </View>
-          </View>
-        </View>
-      )}
-
-      {/* 1. SECCIÓN: MEDIDAS Y COMPOSICIÓN CORPORAL */}
-      <View style={styles.sectionHeaderRow}>
-        <View style={{ flex: 1 }}>
-          <Text style={styles.sectionTitle}>Medidas corporales</Text>
-          <Text style={styles.sectionDescription}>
-            Mantén tu peso al día para afinar el cálculo de tus requerimientos.
-          </Text>
-        </View>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Registrar peso rápido"
-          onPress={() => setShowWeightModal(true)}
-          style={({ pressed }) => [styles.quickWeightPill, pressed && styles.pressed]}
-        >
-          <Scale size={14} color="#FFFFFF" />
-          <Text style={styles.quickWeightPillText}>Pesarme</Text>
-        </Pressable>
-      </View>
-
-      <View style={styles.metricsGrid}>
-        {/* Tarjeta Peso Actual */}
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={`Peso actual: ${currentWeight ? currentWeight + " kg" : "sin registrar"}. Toca para actualizar.`}
-          style={({ pressed }) => [styles.metricCard, styles.metricCardInteractive, pressed && styles.pressed]}
-          onPress={() => setShowWeightModal(true)}
-        >
-          <View style={styles.metricCardHeader}>
-            <Text style={styles.metricCardLabel}>PESO ACTUAL</Text>
-            <Scale size={15} color={colors.primary} />
-          </View>
-          <Text style={styles.metricCardValue}>
-            {currentWeight ? `${currentWeight} kg` : "Por registrar"}
-          </Text>
-          <View style={styles.metricCardFooter}>
-            {targetWeight ? (
-              <Text style={styles.metricCardHint}>
-                Meta: {targetWeight} kg {targetWeight < (currentWeight || 0) ? "📉" : "📈"}
-              </Text>
-            ) : (
-              <Text style={styles.metricCardHintTap}>Toca para actualizar ✍️</Text>
+            {user?.email_confirmed_at && (
+              <View style={styles.verified}>
+                <CheckCircle2 size={13} color={colors.mint} />
+                <Text style={styles.verifiedText}>Correo verificado</Text>
+              </View>
             )}
           </View>
-        </Pressable>
 
-        {/* Tarjeta Estatura */}
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={`Estatura: ${heightCm ? heightCm + " cm" : "sin registrar"}. Toca para ajustar.`}
-          style={({ pressed }) => [styles.metricCard, pressed && styles.pressed]}
-          onPress={() =>
-            router.push({
-              pathname: "/(onboarding)/profile-setup",
-              params: { fromSettings: "true" },
-            })
-          }
-        >
-          <View style={styles.metricCardHeader}>
-            <Text style={styles.metricCardLabel}>ESTATURA</Text>
-            <Activity size={15} color={colors.textSecondary} />
+          {/* Tarjeta de Suscripción NutriIA Pro */}
+          <View style={styles.proCard}>
+            <View style={styles.proCardHeader}>
+              <View style={styles.proCardHeaderLeft}>
+                <View style={styles.proIconBadge}>
+                  <Sparkles size={16} color="#4F46E5" />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.proCardTitle}>
+                    {isPro ? "NutriIA Pro Activo 🌟" : "Plan Básico (Gratuito)"}
+                  </Text>
+                  <Text style={styles.proCardSub}>
+                    {isPro
+                      ? "Escaneos y coach en vivo sin restricciones."
+                      : `${scansRemaining} de ${maxFreeScans} escaneos disponibles hoy`}
+                  </Text>
+                </View>
+              </View>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={isPro ? "Ver detalles de mi plan Pro" : "Mejorar a NutriIA Pro"}
+                style={[styles.proActionBtn, isPro && styles.proActionBtnActive]}
+                onPress={() => router.push("/paywall")}
+              >
+                <Text style={[styles.proActionBtnText, isPro && styles.proActionBtnTextActive]}>
+                  {isPro ? "Ver plan" : "Mejorar"}
+                </Text>
+              </Pressable>
+            </View>
           </View>
-          <Text style={styles.metricCardValue}>
-            {heightCm ? `${heightCm} cm` : "Por definir"}
-          </Text>
-          <View style={styles.metricCardFooter}>
-            <Text style={styles.metricCardHint}>
-              {profile?.activity_level ? activityLabels[profile.activity_level] : "Nivel de actividad"}
+
+          {/* Editor de Nombre en Modal/Inline */}
+          {editing && (
+            <View style={styles.editor}>
+              <FormField
+                label="Nombre completo"
+                value={name}
+                onChangeText={setName}
+                maxLength={80}
+                editable={!loading}
+              />
+              {editError && (
+                <Text accessibilityRole="alert" style={styles.error}>
+                  {editError}
+                </Text>
+              )}
+              <View style={styles.editorActions}>
+                <View style={styles.editorButton}>
+                  <AppButton
+                    title="Cancelar"
+                    onPress={() => setEditing(false)}
+                    secondary
+                    disabled={loading}
+                  />
+                </View>
+                <View style={styles.editorButton}>
+                  <AppButton
+                    title="Guardar nombre"
+                    onPress={() => void saveName()}
+                    loading={loading}
+                  />
+                </View>
+              </View>
+            </View>
+          )}
+
+          {/* 6. ZONA DE CUENTA */}
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Cerrar sesión"
+            disabled={loading}
+            onPress={leave}
+            style={({ pressed }) => [styles.logout, pressed && styles.pressed]}
+          >
+            <LogOut size={18} color={colors.danger} />
+            <Text style={styles.logoutText}>Cerrar sesión</Text>
+          </Pressable>
+        </>
+      )}
+
+      {section === "goals" && (
+        <>
+          {/* 1. SECCIÓN: MEDIDAS Y COMPOSICIÓN CORPORAL */}
+          <View style={styles.sectionHeaderRow}>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.sectionTitle}>Medidas corporales</Text>
+              <Text style={styles.sectionDescription}>
+                Mantén tu peso al día para afinar el cálculo de tus requerimientos.
+              </Text>
+            </View>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Registrar peso rápido"
+              onPress={() => setShowWeightModal(true)}
+              style={({ pressed }) => [styles.quickWeightPill, pressed && styles.pressed]}
+            >
+              <Scale size={14} color="#FFFFFF" />
+              <Text style={styles.quickWeightPillText}>Pesarme</Text>
+            </Pressable>
+          </View>
+
+          <View style={styles.metricsGrid}>
+            {/* Tarjeta Peso Actual */}
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`Peso actual: ${currentWeight ? currentWeight + " kg" : "sin registrar"}. Toca para actualizar.`}
+              style={({ pressed }) => [styles.metricCard, styles.metricCardInteractive, pressed && styles.pressed]}
+              onPress={() => setShowWeightModal(true)}
+            >
+              <View style={styles.metricCardHeader}>
+                <Text style={styles.metricCardLabel}>PESO ACTUAL</Text>
+                <Scale size={15} color={colors.primary} />
+              </View>
+              <Text style={styles.metricCardValue}>
+                {currentWeight ? `${currentWeight} kg` : "Por registrar"}
+              </Text>
+              <View style={styles.metricCardFooter}>
+                {targetWeight ? (
+                  <Text style={styles.metricCardHint}>
+                    Meta: {targetWeight} kg {targetWeight < (currentWeight || 0) ? "📉" : "📈"}
+                  </Text>
+                ) : (
+                  <Text style={styles.metricCardHintTap}>Toca para actualizar ✍️</Text>
+                )}
+              </View>
+            </Pressable>
+
+            {/* Tarjeta Estatura */}
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`Estatura: ${heightCm ? heightCm + " cm" : "sin registrar"}. Toca para ajustar.`}
+              style={({ pressed }) => [styles.metricCard, pressed && styles.pressed]}
+              onPress={() =>
+                router.push({
+                  pathname: "/(onboarding)/profile-setup",
+                  params: { fromSettings: "true" },
+                })
+              }
+            >
+              <View style={styles.metricCardHeader}>
+                <Text style={styles.metricCardLabel}>ESTATURA</Text>
+                <Activity size={15} color={colors.textSecondary} />
+              </View>
+              <Text style={styles.metricCardValue}>
+                {heightCm ? `${heightCm} cm` : "Por definir"}
+              </Text>
+              <View style={styles.metricCardFooter}>
+                <Text style={styles.metricCardHint}>
+                  {profile?.activity_level ? activityLabels[profile.activity_level] : "Nivel de actividad"}
+                </Text>
+              </View>
+            </Pressable>
+
+            {/* Tarjeta IMC con Badge Clínico */}
+            <View style={styles.metricCard}>
+              <View style={styles.metricCardHeader}>
+                <Text style={styles.metricCardLabel}>ÍNDICE MASA (IMC)</Text>
+              </View>
+              <Text style={styles.metricCardValue}>
+                {bmi ? `${bmi}` : "—"}
+              </Text>
+              <View style={styles.metricCardFooter}>
+                <View style={[styles.bmiBadge, { backgroundColor: bmiCategory.bg }]}>
+                  <Text style={[styles.bmiBadgeText, { color: bmiCategory.color }]}>
+                    {bmiCategory.label}
+                  </Text>
+                </View>
+              </View>
+            </View>
+
+            {/* Tarjeta Gasto Diario TDEE / BMR */}
+            <View style={styles.metricCard}>
+              <View style={styles.metricCardHeader}>
+                <Text style={styles.metricCardLabel}>GASTO TOTAL (TDEE)</Text>
+                <Flame size={15} color="#EA580C" />
+              </View>
+              <Text style={styles.metricCardValue}>
+                {tdee ? `${tdee} kcal` : "—"}
+              </Text>
+              <View style={styles.metricCardFooter}>
+                <Text style={styles.metricCardHint}>
+                  {bmr ? `Basal: ${bmr} kcal/día` : "Estimado diario"}
+                </Text>
+              </View>
+            </View>
+          </View>
+
+          {/* Enlace directo a Historial de Peso */}
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Ver historial y curva de peso en Historial"
+            style={({ pressed }) => [styles.historyLinkRow, pressed && styles.pressed]}
+            onPress={() => router.push({ pathname: "/(tabs)/history", params: { section: "peso" } })}
+          >
+            <History size={16} color={colors.primary} />
+            <Text style={styles.historyLinkText}>
+              Ver evolución completa y gráfico de peso
             </Text>
-          </View>
-        </Pressable>
+            <ChevronRight size={16} color={colors.primary} />
+          </Pressable>
 
-        {/* Tarjeta IMC con Badge Clínico */}
-        <View style={styles.metricCard}>
-          <View style={styles.metricCardHeader}>
-            <Text style={styles.metricCardLabel}>ÍNDICE MASA (IMC)</Text>
-          </View>
-          <Text style={styles.metricCardValue}>
-            {bmi ? `${bmi}` : "—"}
+          {/* 2. SECCIÓN: METAS NUTRICIONALES DIARIAS */}
+          <Text style={styles.sectionTitle}>Metas nutricionales activas</Text>
+          <Text style={styles.sectionDescription}>
+            Objetivo actual:{" "}
+            <Text style={{ fontWeight: "700", color: colors.text }}>
+              {objectives[profile?.objective || ""] || "Mantener hábitos saludables"}
+            </Text>
           </Text>
-          <View style={styles.metricCardFooter}>
-            <View style={[styles.bmiBadge, { backgroundColor: bmiCategory.bg }]}>
-              <Text style={[styles.bmiBadgeText, { color: bmiCategory.color }]}>
-                {bmiCategory.label}
+
+          <View style={styles.goalsHeroCard}>
+            {/* Cabecera de la tarjeta con badge */}
+            <View style={styles.goalsHeroHeader}>
+              <View style={styles.goalsTargetPill}>
+                <Target size={14} color={colors.primaryDark} />
+                <Text style={styles.goalsTargetPillText}>
+                  {profile?.objective ? objectives[profile.objective] : "Plan Personalizado"}
+                </Text>
+              </View>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Recalcular metas nutricionales"
+                onPress={() =>
+                  router.push({
+                    pathname: "/(onboarding)/profile-setup",
+                    params: { fromSettings: "true" },
+                  })
+                }
+                style={({ pressed }) => [styles.recalculateBtn, pressed && styles.pressed]}
+              >
+                <Text style={styles.recalculateBtnText}>Ajustar</Text>
+                <ChevronRight size={14} color={colors.primary} />
+              </Pressable>
+            </View>
+
+            {/* Grilla de Macros */}
+            <View style={styles.macroPillsGrid}>
+              {/* Calorías */}
+              <View style={[styles.macroPill, { backgroundColor: colors.dangerLight }]}>
+                <View style={styles.macroPillHeader}>
+                  <Flame size={14} color={colors.danger} />
+                  <Text style={[styles.macroPillLabel, { color: colors.danger }]}>Calorías</Text>
+                </View>
+                <Text style={[styles.macroPillValue, { color: colors.text }]}>
+                  {caloriesGoal}
+                </Text>
+                <Text style={styles.macroPillUnit}>kcal / día</Text>
+              </View>
+
+              {/* Proteínas */}
+              <View style={[styles.macroPill, { backgroundColor: colors.proteinLight }]}>
+                <View style={styles.macroPillHeader}>
+                  <Utensils size={14} color={colors.protein} />
+                  <Text style={[styles.macroPillLabel, { color: colors.protein }]}>Proteína</Text>
+                </View>
+                <Text style={[styles.macroPillValue, { color: colors.text }]}>
+                  {proteinGoal}g
+                </Text>
+                <Text style={styles.macroPillUnit}>diarios</Text>
+              </View>
+
+              {/* Carbohidratos */}
+              <View style={[styles.macroPill, { backgroundColor: colors.carbsLight }]}>
+                <View style={styles.macroPillHeader}>
+                  <Sparkles size={14} color={colors.carbs} />
+                  <Text style={[styles.macroPillLabel, { color: colors.carbs }]}>Carbos</Text>
+                </View>
+                <Text style={[styles.macroPillValue, { color: colors.text }]}>
+                  {carbsGoal}g
+                </Text>
+                <Text style={styles.macroPillUnit}>diarios</Text>
+              </View>
+
+              {/* Grasas */}
+              <View style={[styles.macroPill, { backgroundColor: colors.fatLight }]}>
+                <View style={styles.macroPillHeader}>
+                  <Droplets size={14} color={colors.fat} />
+                  <Text style={[styles.macroPillLabel, { color: colors.fat }]}>Grasas</Text>
+                </View>
+                <Text style={[styles.macroPillValue, { color: colors.text }]}>
+                  {fatGoal}g
+                </Text>
+                <Text style={styles.macroPillUnit}>diarias</Text>
+              </View>
+            </View>
+
+            {/* Fila de Hidratación recomendada */}
+            <View style={styles.waterRow}>
+              <View style={styles.waterIconCircle}>
+                <Droplets size={16} color={colors.water} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.waterTitle}>Meta diaria de agua</Text>
+                <Text style={styles.waterSub}>
+                  {(waterGoalMl / 1000).toFixed(1)} L recomendados (~{waterGoalMl} ml según tu peso)
+                </Text>
+              </View>
+            </View>
+
+            {/* Botón limpio para editar metas manualmente (nutricionista) */}
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Personalizar metas nutricionales manualmente"
+              onPress={() => setShowCustomGoalsModal(true)}
+              style={({ pressed }) => [styles.customGoalsBtn, pressed && styles.pressed]}
+            >
+              <Pencil size={14} color={colors.primaryDark} />
+              <Text style={styles.customGoalsBtnText}>
+                Personalizar cifras manualmente (pauta nutricionista)
+              </Text>
+            </Pressable>
+          </View>
+        </>
+      )}
+
+      {section === "preferences" && (
+        <>
+          {/* SECCIÓN: APARIENCIA Y MODO OSCURO */}
+          <Text style={styles.sectionTitle}>Apariencia</Text>
+          <View style={styles.themeCard}>
+            <View style={styles.themeOptionsRow}>
+              {(
+                [
+                  { key: "light" as ThemeMode, label: "Claro", desc: "Fondo claro", Icon: Sun },
+                  { key: "dark" as ThemeMode, label: "Oscuro", desc: "Fondo oscuro", Icon: Moon },
+                  { key: "system" as ThemeMode, label: "Automático", desc: "Según tu equipo", Icon: Smartphone },
+                ]
+              ).map(({ key, label, desc, Icon }) => {
+                const active = themeMode === key;
+                return (
+                  <Pressable
+                    key={key}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Tema ${label}`}
+                    accessibilityState={{ selected: active }}
+                    onPress={() => setThemeMode(key)}
+                    style={[styles.themeOptionBtn, active && styles.themeOptionBtnActive]}
+                  >
+                    <View style={[styles.themeIconCircle, active && styles.themeIconCircleActive]}>
+                      <Icon size={18} color={active ? "#FFFFFF" : colors.primary} />
+                    </View>
+                    <Text style={[styles.themeOptionTitle, active && styles.themeOptionTitleActive]}>
+                      {label}
+                    </Text>
+                    <Text style={styles.themeOptionDesc}>{desc}</Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          </View>
+
+          {/* 3. SECCIÓN: PREFERENCIAS Y ALÉRGENOS */}
+          <Text style={styles.sectionTitle}>Preferencias y Alérgenos</Text>
+          <Text style={styles.sectionDescription}>
+            Sincronizado con tu cuenta: te alertaremos al registrar comidas, filtraremos recetas y tu Coach evitará estos ingredientes.
+          </Text>
+          <DietaryPreferencesSection
+            restrictions={restrictions}
+            customAllergies={customAllergies}
+            onToggleRestriction={toggleRestriction}
+            onAddCustomAllergy={addCustomAllergy}
+            onRemoveCustomAllergy={removeCustomAllergy}
+            disabled={isSavingDietary}
+          />
+
+          {/* 4. SECCIÓN: RECORDATORIOS */}
+          <Text style={styles.sectionTitle}>Un recordatorio a tiempo</Text>
+          <Text style={styles.sectionDescription}>
+            Toca cualquier horario para ajustarlo a tu rutina en Chile y activa avisos en tu navegador o calendario.
+          </Text>
+
+          <View style={styles.reminders}>
+            {Platform.OS === "web" && (
+              <View style={styles.webReminderNotice}>
+                <Text style={styles.noticeText}>
+                  {webNotifStatus === "granted"
+                    ? "✅ Notificaciones del navegador permitidas. Recibirás avisos mientras la app esté abierta o instalada."
+                    : webNotifStatus === "denied"
+                      ? "⚠️ Permiso bloqueado en este navegador. Habilítalo en el candado de la barra de dirección o usa Calendario (.ics)."
+                      : "🔔 Activa cualquier recordatorio para autorizar avisos PWA, o descárgalos en tu Calendario (.ics) con alarma diaria."}
+                </Text>
+                <View style={styles.webReminderActions}>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Probar aviso ahora"
+                    onPress={() => void handleTestReminder()}
+                    style={styles.webActionBtn}
+                  >
+                    <Bell size={13} color={colors.primaryDark} />
+                    <Text style={styles.webActionBtnText}>Probar aviso</Text>
+                  </Pressable>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Agregar recordatorios a mi calendario"
+                    onPress={handleDownloadIcs}
+                    style={styles.webActionBtn}
+                  >
+                    <CalendarPlus size={13} color={colors.primaryDark} />
+                    <Text style={styles.webActionBtnText}>Calendario (.ics)</Text>
+                  </Pressable>
+                </View>
+              </View>
+            )}
+            {reminders.map((rem, index) => {
+              const isEditingTime = editingReminderId === rem.id;
+              const timeFormatted = `${String(rem.hour).padStart(2, "0")}:${String(rem.minute).padStart(2, "0")}`;
+              const mealLabel =
+                rem.mealType === "breakfast"
+                  ? "Desayuno"
+                  : rem.mealType === "lunch"
+                    ? "Almuerzo"
+                    : rem.mealType === "water"
+                      ? "Hidratación"
+                      : "Once / Cena";
+              return (
+                <View
+                  key={rem.id}
+                  style={index > 0 || Platform.OS === "web" ? styles.reminderBorder : undefined}
+                >
+                  <View style={styles.reminder}>
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={`Cambiar hora de ${mealLabel}, actual ${timeFormatted}`}
+                      onPress={() =>
+                        setEditingReminderId((prev) => (prev === rem.id ? null : rem.id))
+                      }
+                      style={[styles.reminderTime, isEditingTime && styles.reminderTimeActive]}
+                    >
+                      <Clock size={12} color={isEditingTime ? "#FFFFFF" : colors.primary} />
+                      <Text style={[styles.timeText, isEditingTime && { color: "#FFFFFF" }]}>
+                        {timeFormatted}
+                      </Text>
+                    </Pressable>
+                    <View style={styles.actionCopy}>
+                      <Text style={styles.actionTitle}>{mealLabel}</Text>
+                      <Text style={styles.actionDescription}>
+                        {rem.enabled ? "Activado · Toca la hora para editar" : "Desactivado · Toca la hora para editar"}
+                      </Text>
+                    </View>
+                    <Switch
+                      accessibilityLabel={"Recordatorio de " + rem.mealType}
+                      disabled={!!busyReminder}
+                      value={rem.enabled}
+                      onValueChange={(value) => void toggle(rem.id, value)}
+                      trackColor={{ false: colors.cardBorder, true: colors.primary }}
+                      thumbColor="#FFFFFF"
+                    />
+                  </View>
+
+                  {isEditingTime && (
+                    <View style={styles.timeEditorRow}>
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel="Restar una hora"
+                        disabled={!!busyReminder}
+                        onPress={() => void shiftReminderTime(rem, -60)}
+                        style={styles.timeStepBtn}
+                      >
+                        <Text style={styles.timeStepText}>-1h</Text>
+                      </Pressable>
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel="Restar quince minutos"
+                        disabled={!!busyReminder}
+                        onPress={() => void shiftReminderTime(rem, -15)}
+                        style={styles.timeStepBtn}
+                      >
+                        <Text style={styles.timeStepText}>-15m</Text>
+                      </Pressable>
+                      <Text style={styles.timeEditorValue}>{timeFormatted}</Text>
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel="Sumar quince minutos"
+                        disabled={!!busyReminder}
+                        onPress={() => void shiftReminderTime(rem, 15)}
+                        style={styles.timeStepBtn}
+                      >
+                        <Text style={styles.timeStepText}>+15m</Text>
+                      </Pressable>
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel="Sumar una hora"
+                        disabled={!!busyReminder}
+                        onPress={() => void shiftReminderTime(rem, 60)}
+                        style={styles.timeStepBtn}
+                      >
+                        <Text style={styles.timeStepText}>+1h</Text>
+                      </Pressable>
+                    </View>
+                  )}
+                </View>
+              );
+            })}
+          </View>
+        </>
+      )}
+
+      {section === "data" && (
+        <>
+          {/* 5. SECCIÓN: PRIVACIDAD, DATOS Y EXPORTACIÓN */}
+          <Text style={styles.sectionTitle}>Privacidad y datos</Text>
+          <View style={styles.actions}>
+            <View style={styles.action}>
+              <View style={styles.actionIcon}>
+                <Sparkles size={20} color={colors.primary} />
+              </View>
+              <View style={styles.actionCopy}>
+                <Text style={styles.actionTitle}>Consentimiento de Análisis con IA</Text>
+                <Text style={styles.actionDescription}>
+                  {hasConsent
+                    ? "Autorizado para foto, voz y Coach IA (sin datos personales)."
+                    : "Desactivado. Solo registro manual y catálogos locales."}
+                </Text>
+              </View>
+              <Switch
+                accessibilityLabel="Consentimiento de análisis con IA"
+                disabled={isUpdatingConsent || !user}
+                value={hasConsent}
+                onValueChange={(val) => {
+                  void setConsent(val).catch((err) => {
+                    showAlert("Error", err?.message || "No se pudo guardar tu preferencia.");
+                  });
+                }}
+                trackColor={{ false: colors.cardBorder, true: colors.primary }}
+                thumbColor="#FFFFFF"
+              />
+            </View>
+
+            <View style={styles.divider} />
+
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Exportar mis registros"
+              onPress={() => router.push("/export")}
+              style={({ pressed }) => [styles.action, pressed && styles.pressed]}
+            >
+              <View style={styles.actionIcon}>
+                <FileText size={20} color={colors.primary} />
+              </View>
+              <View style={styles.actionCopy}>
+                <Text style={styles.actionTitle}>Exportar mis registros</Text>
+                <Text style={styles.actionDescription}>
+                  Genera un informe en PDF o CSV para tu nutricionista o médico.
+                </Text>
+              </View>
+              <ChevronRight size={18} color={colors.textMuted} />
+            </Pressable>
+
+            <View style={styles.divider} />
+
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Política de Privacidad y Términos de Uso"
+              onPress={() => router.push("/legal" as any)}
+              style={({ pressed }) => [styles.action, pressed && styles.pressed]}
+            >
+              <View style={styles.actionIcon}>
+                <ShieldCheck size={20} color={colors.primary} />
+              </View>
+              <View style={styles.actionCopy}>
+                <Text style={styles.actionTitle}>Privacidad y Términos de Uso</Text>
+                <Text style={styles.actionDescription}>
+                  Ley 19.628, retención de fotos (14 días), uso de IA y tus derechos.
+                </Text>
+              </View>
+              <ChevronRight size={18} color={colors.textMuted} />
+            </Pressable>
+          </View>
+
+          <View style={styles.privacy}>
+            <LockKeyhole size={20} color={colors.primary} />
+            <View style={styles.actionCopy}>
+              <Text style={styles.actionTitle}>Tu cuenta, tu progreso</Text>
+              <Text style={styles.actionDescription}>
+                Tus registros se guardan cifrados en tu cuenta. Cerrar sesión no los elimina.
               </Text>
             </View>
           </View>
-        </View>
 
-        {/* Tarjeta Gasto Diario TDEE / BMR */}
-        <View style={styles.metricCard}>
-          <View style={styles.metricCardHeader}>
-            <Text style={styles.metricCardLabel}>GASTO TOTAL (TDEE)</Text>
-            <Flame size={15} color="#EA580C" />
-          </View>
-          <Text style={styles.metricCardValue}>
-            {tdee ? `${tdee} kcal` : "—"}
-          </Text>
-          <View style={styles.metricCardFooter}>
-            <Text style={styles.metricCardHint}>
-              {bmr ? `Basal: ${bmr} kcal/día` : "Estimado diario"}
-            </Text>
-          </View>
-        </View>
-      </View>
-
-      {/* Enlace directo a Historial de Peso */}
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel="Ver historial y curva de peso en Historial"
-        style={({ pressed }) => [styles.historyLinkRow, pressed && styles.pressed]}
-        onPress={() => router.push("/(tabs)/history")}
-      >
-        <History size={16} color={colors.primary} />
-        <Text style={styles.historyLinkText}>
-          Ver evolución completa y gráfico de peso
-        </Text>
-        <ChevronRight size={16} color={colors.primary} />
-      </Pressable>
-
-      {/* 2. SECCIÓN: METAS NUTRICIONALES DIARIAS */}
-      <Text style={styles.sectionTitle}>Metas nutricionales activas</Text>
-      <Text style={styles.sectionDescription}>
-        Objetivo actual:{" "}
-        <Text style={{ fontWeight: "700", color: colors.text }}>
-          {objectives[profile?.objective || ""] || "Mantener hábitos saludables"}
-        </Text>
-      </Text>
-
-      <View style={styles.goalsHeroCard}>
-        {/* Cabecera de la tarjeta con badge */}
-        <View style={styles.goalsHeroHeader}>
-          <View style={styles.goalsTargetPill}>
-            <Target size={14} color={colors.primaryDark} />
-            <Text style={styles.goalsTargetPillText}>
-              {profile?.objective ? objectives[profile.objective] : "Plan Personalizado"}
-            </Text>
-          </View>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Recalcular metas nutricionales"
+            accessibilityLabel="Eliminar mi cuenta permanentemente"
+            disabled={loading}
             onPress={() =>
-              router.push({
-                pathname: "/(onboarding)/profile-setup",
-                params: { fromSettings: "true" },
-              })
+              showAlert(
+                "Eliminar mi cuenta permanentemente",
+                "Esta acción borrará de forma irreversible tu perfil, comidas, hidratación, peso, fotos y conversaciones. ¿Estás seguro?",
+                [
+                  { text: "Cancelar", style: "cancel" },
+                  {
+                    text: "Sí, eliminar mi cuenta",
+                    style: "destructive",
+                    onPress: async () => {
+                      const res = await deleteAccount();
+                      if (res.success) {
+                        showAlert(
+                          "Cuenta eliminada",
+                          "Tu cuenta y todos tus datos han sido eliminados."
+                        );
+                        router.replace("/(auth)/login");
+                      } else {
+                        showAlert(
+                          "Error al eliminar cuenta",
+                          res.error || "Reintenta más tarde."
+                        );
+                      }
+                    },
+                  },
+                ]
+              )
             }
-            style={({ pressed }) => [styles.recalculateBtn, pressed && styles.pressed]}
+            style={({ pressed }) => [styles.deleteAccountBtn, pressed && styles.pressed]}
           >
-            <Text style={styles.recalculateBtnText}>Ajustar</Text>
-            <ChevronRight size={14} color={colors.primary} />
+            <Trash2 size={16} color={colors.textSecondary} />
+            <Text style={styles.deleteAccountText}>Eliminar mi cuenta y datos</Text>
           </Pressable>
-        </View>
-
-        {/* Grilla de Macros */}
-        <View style={styles.macroPillsGrid}>
-          {/* Calorías */}
-          <View style={[styles.macroPill, { backgroundColor: colors.dangerLight }]}>
-            <View style={styles.macroPillHeader}>
-              <Flame size={14} color={colors.danger} />
-              <Text style={[styles.macroPillLabel, { color: colors.danger }]}>Calorías</Text>
-            </View>
-            <Text style={[styles.macroPillValue, { color: colors.text }]}>
-              {caloriesGoal}
-            </Text>
-            <Text style={styles.macroPillUnit}>kcal / día</Text>
-          </View>
-
-          {/* Proteínas */}
-          <View style={[styles.macroPill, { backgroundColor: colors.proteinLight }]}>
-            <View style={styles.macroPillHeader}>
-              <Utensils size={14} color={colors.protein} />
-              <Text style={[styles.macroPillLabel, { color: colors.protein }]}>Proteína</Text>
-            </View>
-            <Text style={[styles.macroPillValue, { color: colors.text }]}>
-              {proteinGoal}g
-            </Text>
-            <Text style={styles.macroPillUnit}>diarios</Text>
-          </View>
-
-          {/* Carbohidratos */}
-          <View style={[styles.macroPill, { backgroundColor: colors.carbsLight }]}>
-            <View style={styles.macroPillHeader}>
-              <Sparkles size={14} color={colors.carbs} />
-              <Text style={[styles.macroPillLabel, { color: colors.carbs }]}>Carbos</Text>
-            </View>
-            <Text style={[styles.macroPillValue, { color: colors.text }]}>
-              {carbsGoal}g
-            </Text>
-            <Text style={styles.macroPillUnit}>diarios</Text>
-          </View>
-
-          {/* Grasas */}
-          <View style={[styles.macroPill, { backgroundColor: colors.fatLight }]}>
-            <View style={styles.macroPillHeader}>
-              <Droplets size={14} color={colors.fat} />
-              <Text style={[styles.macroPillLabel, { color: colors.fat }]}>Grasas</Text>
-            </View>
-            <Text style={[styles.macroPillValue, { color: colors.text }]}>
-              {fatGoal}g
-            </Text>
-            <Text style={styles.macroPillUnit}>diarias</Text>
-          </View>
-        </View>
-
-        {/* Fila de Hidratación recomendada */}
-        <View style={styles.waterRow}>
-          <View style={styles.waterIconCircle}>
-            <Droplets size={16} color={colors.water} />
-          </View>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.waterTitle}>Meta diaria de agua</Text>
-            <Text style={styles.waterSub}>
-              {(waterGoalMl / 1000).toFixed(1)} L recomendados (~{waterGoalMl} ml según tu peso)
-            </Text>
-          </View>
-        </View>
-
-        {/* Botón limpio para editar metas manualmente (nutricionista) */}
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Personalizar metas nutricionales manualmente"
-          onPress={() => setShowCustomGoalsModal(true)}
-          style={({ pressed }) => [styles.customGoalsBtn, pressed && styles.pressed]}
-        >
-          <Pencil size={14} color={colors.primaryDark} />
-          <Text style={styles.customGoalsBtnText}>
-            Personalizar cifras manualmente (pauta nutricionista)
-          </Text>
-        </Pressable>
-      </View>
-
-      {/* SECCIÓN: APARIENCIA Y MODO OSCURO */}
-      <Text style={styles.sectionTitle}>Apariencia y Confort Visual</Text>
-      <Text style={styles.sectionDescription}>
-        Elige entre el tema claro o el modo Bosque Nocturno para registrar la once o la cena sin cansar la vista.
-      </Text>
-      <View style={styles.themeCard}>
-        <View style={styles.themeOptionsRow}>
-          {(
-            [
-              { key: "light" as ThemeMode, label: "Claro", desc: "Fresco y luminoso", Icon: Sun },
-              { key: "dark" as ThemeMode, label: "Oscuro", desc: "Bosque nocturno", Icon: Moon },
-              { key: "system" as ThemeMode, label: "Automático", desc: "Según tu equipo", Icon: Smartphone },
-            ]
-          ).map(({ key, label, desc, Icon }) => {
-            const active = themeMode === key;
-            return (
-              <Pressable
-                key={key}
-                accessibilityRole="button"
-                accessibilityLabel={`Tema ${label}`}
-                accessibilityState={{ selected: active }}
-                onPress={() => setThemeMode(key)}
-                style={[styles.themeOptionBtn, active && styles.themeOptionBtnActive]}
-              >
-                <View style={[styles.themeIconCircle, active && styles.themeIconCircleActive]}>
-                  <Icon size={18} color={active ? "#FFFFFF" : colors.primary} />
-                </View>
-                <Text style={[styles.themeOptionTitle, active && styles.themeOptionTitleActive]}>
-                  {label}
-                </Text>
-                <Text style={styles.themeOptionDesc}>{desc}</Text>
-              </Pressable>
-            );
-          })}
-        </View>
-        <Text style={styles.themeStatusHint}>
-          {isDark
-            ? "🌙 Modo Bosque Nocturno activo · Descanso visual activado"
-            : "☀️ Modo Claro activo · Contraste diurno"}
-        </Text>
-      </View>
-
-      {/* 3. SECCIÓN: PREFERENCIAS Y ALÉRGENOS */}
-      <Text style={styles.sectionTitle}>Preferencias y Alérgenos</Text>
-      <Text style={styles.sectionDescription}>
-        Sincronizado con tu cuenta: te alertaremos al registrar comidas, filtraremos recetas y tu Coach evitará estos ingredientes.
-      </Text>
-      <DietaryPreferencesSection
-        restrictions={restrictions}
-        customAllergies={customAllergies}
-        onToggleRestriction={toggleRestriction}
-        onAddCustomAllergy={addCustomAllergy}
-        onRemoveCustomAllergy={removeCustomAllergy}
-        disabled={isSavingDietary}
-      />
-
-      {/* 4. SECCIÓN: RECORDATORIOS */}
-      <Text style={styles.sectionTitle}>Un recordatorio a tiempo</Text>
-      <Text style={styles.sectionDescription}>
-        Toca cualquier horario para ajustarlo a tu rutina en Chile y activa avisos en tu navegador o calendario.
-      </Text>
-
-      <View style={styles.reminders}>
-        {Platform.OS === "web" && (
-          <View style={styles.webReminderNotice}>
-            <Text style={styles.noticeText}>
-              {webNotifStatus === "granted"
-                ? "✅ Notificaciones del navegador permitidas. Recibirás avisos mientras la app esté abierta o instalada."
-                : webNotifStatus === "denied"
-                  ? "⚠️ Permiso bloqueado en este navegador. Habilítalo en el candado de la barra de dirección o usa Calendario (.ics)."
-                  : "🔔 Activa cualquier recordatorio para autorizar avisos PWA, o descárgalos en tu Calendario (.ics) con alarma diaria."}
-            </Text>
-            <View style={styles.webReminderActions}>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Probar aviso ahora"
-                onPress={() => void handleTestReminder()}
-                style={styles.webActionBtn}
-              >
-                <Bell size={13} color={colors.primaryDark} />
-                <Text style={styles.webActionBtnText}>Probar aviso</Text>
-              </Pressable>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Agregar recordatorios a mi calendario"
-                onPress={handleDownloadIcs}
-                style={styles.webActionBtn}
-              >
-                <CalendarPlus size={13} color={colors.primaryDark} />
-                <Text style={styles.webActionBtnText}>Calendario (.ics)</Text>
-              </Pressable>
-            </View>
-          </View>
-        )}
-        {reminders.map((rem, index) => {
-          const isEditingTime = editingReminderId === rem.id;
-          const timeFormatted = `${String(rem.hour).padStart(2, "0")}:${String(rem.minute).padStart(2, "0")}`;
-          const mealLabel =
-            rem.mealType === "breakfast"
-              ? "Desayuno"
-              : rem.mealType === "lunch"
-                ? "Almuerzo"
-                : rem.mealType === "water"
-                  ? "Hidratación"
-                  : "Once / Cena";
-          return (
-            <View
-              key={rem.id}
-              style={index > 0 || Platform.OS === "web" ? styles.reminderBorder : undefined}
-            >
-              <View style={styles.reminder}>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={`Cambiar hora de ${mealLabel}, actual ${timeFormatted}`}
-                  onPress={() =>
-                    setEditingReminderId((prev) => (prev === rem.id ? null : rem.id))
-                  }
-                  style={[styles.reminderTime, isEditingTime && styles.reminderTimeActive]}
-                >
-                  <Clock size={12} color={isEditingTime ? "#FFFFFF" : colors.primary} />
-                  <Text style={[styles.timeText, isEditingTime && { color: "#FFFFFF" }]}>
-                    {timeFormatted}
-                  </Text>
-                </Pressable>
-                <View style={styles.actionCopy}>
-                  <Text style={styles.actionTitle}>{mealLabel}</Text>
-                  <Text style={styles.actionDescription}>
-                    {rem.enabled ? "Activado · Toca la hora para editar" : "Desactivado · Toca la hora para editar"}
-                  </Text>
-                </View>
-                <Switch
-                  accessibilityLabel={"Recordatorio de " + rem.mealType}
-                  disabled={!!busyReminder}
-                  value={rem.enabled}
-                  onValueChange={(value) => void toggle(rem.id, value)}
-                  trackColor={{ false: colors.cardBorder, true: colors.primary }}
-                  thumbColor="#FFFFFF"
-                />
-              </View>
-
-              {isEditingTime && (
-                <View style={styles.timeEditorRow}>
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel="Restar una hora"
-                    disabled={!!busyReminder}
-                    onPress={() => void shiftReminderTime(rem, -60)}
-                    style={styles.timeStepBtn}
-                  >
-                    <Text style={styles.timeStepText}>-1h</Text>
-                  </Pressable>
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel="Restar quince minutos"
-                    disabled={!!busyReminder}
-                    onPress={() => void shiftReminderTime(rem, -15)}
-                    style={styles.timeStepBtn}
-                  >
-                    <Text style={styles.timeStepText}>-15m</Text>
-                  </Pressable>
-                  <Text style={styles.timeEditorValue}>{timeFormatted}</Text>
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel="Sumar quince minutos"
-                    disabled={!!busyReminder}
-                    onPress={() => void shiftReminderTime(rem, 15)}
-                    style={styles.timeStepBtn}
-                  >
-                    <Text style={styles.timeStepText}>+15m</Text>
-                  </Pressable>
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel="Sumar una hora"
-                    disabled={!!busyReminder}
-                    onPress={() => void shiftReminderTime(rem, 60)}
-                    style={styles.timeStepBtn}
-                  >
-                    <Text style={styles.timeStepText}>+1h</Text>
-                  </Pressable>
-                </View>
-              )}
-            </View>
-          );
-        })}
-      </View>
-
-      {/* 5. SECCIÓN: PRIVACIDAD, DATOS Y EXPORTACIÓN */}
-      <Text style={styles.sectionTitle}>Privacidad, Datos e IA</Text>
-      <View style={styles.actions}>
-        <View style={styles.action}>
-          <View style={styles.actionIcon}>
-            <Sparkles size={20} color={colors.primary} />
-          </View>
-          <View style={styles.actionCopy}>
-            <Text style={styles.actionTitle}>Consentimiento de Análisis con IA</Text>
-            <Text style={styles.actionDescription}>
-              {hasConsent
-                ? "Autorizado para foto, voz y Coach IA (sin datos personales)."
-                : "Desactivado. Solo registro manual y catálogos locales."}
-            </Text>
-          </View>
-          <Switch
-            accessibilityLabel="Consentimiento de análisis con IA"
-            disabled={isUpdatingConsent || !user}
-            value={hasConsent}
-            onValueChange={(val) => {
-              void setConsent(val).catch((err) => {
-                showAlert("Error", err?.message || "No se pudo guardar tu preferencia.");
-              });
-            }}
-            trackColor={{ false: colors.cardBorder, true: colors.primary }}
-            thumbColor="#FFFFFF"
-          />
-        </View>
-
-        <View style={styles.divider} />
-
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Exportar mis registros"
-          onPress={() => router.push("/export")}
-          style={({ pressed }) => [styles.action, pressed && styles.pressed]}
-        >
-          <View style={styles.actionIcon}>
-            <FileText size={20} color={colors.primary} />
-          </View>
-          <View style={styles.actionCopy}>
-            <Text style={styles.actionTitle}>Exportar mis registros</Text>
-            <Text style={styles.actionDescription}>
-              Genera un informe en PDF o CSV para tu nutricionista o médico.
-            </Text>
-          </View>
-          <ChevronRight size={18} color={colors.textMuted} />
-        </Pressable>
-
-        <View style={styles.divider} />
-
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Política de Privacidad y Términos de Uso"
-          onPress={() => router.push("/legal" as any)}
-          style={({ pressed }) => [styles.action, pressed && styles.pressed]}
-        >
-          <View style={styles.actionIcon}>
-            <ShieldCheck size={20} color={colors.primary} />
-          </View>
-          <View style={styles.actionCopy}>
-            <Text style={styles.actionTitle}>Privacidad y Términos de Uso</Text>
-            <Text style={styles.actionDescription}>
-              Ley 19.628, retención de fotos (14 días), uso de IA y tus derechos.
-            </Text>
-          </View>
-          <ChevronRight size={18} color={colors.textMuted} />
-        </Pressable>
-      </View>
-
-      <View style={styles.privacy}>
-        <LockKeyhole size={20} color={colors.primary} />
-        <View style={styles.actionCopy}>
-          <Text style={styles.actionTitle}>Tu cuenta, tu progreso</Text>
-          <Text style={styles.actionDescription}>
-            Tus registros se guardan cifrados en tu cuenta. Cerrar sesión no los elimina.
-          </Text>
-        </View>
-      </View>
-
-      {/* 6. ZONA DE CUENTA */}
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel="Cerrar sesión"
-        disabled={loading}
-        onPress={leave}
-        style={({ pressed }) => [styles.logout, pressed && styles.pressed]}
-      >
-        <LogOut size={18} color={colors.danger} />
-        <Text style={styles.logoutText}>Cerrar sesión</Text>
-      </Pressable>
-
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel="Eliminar mi cuenta permanentemente"
-        disabled={loading}
-        onPress={() =>
-          showAlert(
-            "Eliminar mi cuenta permanentemente",
-            "Esta acción borrará de forma irreversible tu perfil, comidas, hidratación, peso, fotos y conversaciones. ¿Estás seguro?",
-            [
-              { text: "Cancelar", style: "cancel" },
-              {
-                text: "Sí, eliminar mi cuenta",
-                style: "destructive",
-                onPress: async () => {
-                  const res = await deleteAccount();
-                  if (res.success) {
-                    showAlert(
-                      "Cuenta eliminada",
-                      "Tu cuenta y todos tus datos han sido eliminados."
-                    );
-                    router.replace("/(auth)/login");
-                  } else {
-                    showAlert(
-                      "Error al eliminar cuenta",
-                      res.error || "Reintenta más tarde."
-                    );
-                  }
-                },
-              },
-            ]
-          )
-        }
-        style={({ pressed }) => [styles.deleteAccountBtn, pressed && styles.pressed]}
-      >
-        <Trash2 size={16} color={colors.textSecondary} />
-        <Text style={styles.deleteAccountText}>Eliminar mi cuenta y datos</Text>
-      </Pressable>
-
-      <Text style={styles.footer}>Nutrición IA · Un día a la vez</Text>
+        </>
+      )}
 
       {/* Modal Rápido de Peso */}
       <QuickWeightModal
@@ -983,6 +996,7 @@ export default function SettingsScreen() {
 }
 
 const styles = StyleSheet.create({
+  sections: { marginBottom: 20 },
   root: { flex: 1, backgroundColor: colors.background },
   content: { ...layout.narrowPage, paddingBottom: 48 },
   profileCard: {
@@ -1470,12 +1484,6 @@ const styles = StyleSheet.create({
     color: colors.textSecondary,
     textDecorationLine: "underline",
   },
-  footer: {
-    fontSize: 11,
-    color: colors.textSecondary,
-    textAlign: "center",
-    marginTop: 20,
-  },
   themeCard: {
     backgroundColor: colors.card,
     borderRadius: 20,
@@ -1526,12 +1534,6 @@ const styles = StyleSheet.create({
   },
   themeOptionDesc: {
     fontSize: 10,
-    color: colors.textSecondary,
-    textAlign: "center",
-  },
-  themeStatusHint: {
-    fontSize: 11,
-    fontWeight: "600",
     color: colors.textSecondary,
     textAlign: "center",
   },

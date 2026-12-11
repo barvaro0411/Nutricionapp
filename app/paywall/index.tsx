@@ -6,9 +6,10 @@ import {
   TouchableOpacity,
   ScrollView,
   ActivityIndicator,
-  Platform,
 } from "react-native";
 import { useRouter } from "expo-router";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { PageBackHeader } from "@/components/common/AppUI";
 import { useSubscription } from "@/hooks/useSubscription";
 import { colors, layout } from "@/constants/colors";
 import { showAlert } from "@/utils/alerts";
@@ -18,11 +19,11 @@ import {
   Mic,
   BookmarkCheck,
   ShieldCheck,
-  X,
 } from "lucide-react-native";
 
 export default function PaywallScreen() {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const { isPro, trialUsed, activateTrial, isActivatingTrial } = useSubscription();
   const [selectedPlan, setSelectedPlan] = useState<"annual" | "monthly">("annual");
 
@@ -53,32 +54,13 @@ export default function PaywallScreen() {
   };
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
-      {/* Botón cerrar */}
-      <View style={styles.headerBar}>
-        <TouchableOpacity
-          onPress={handleClose}
-          style={styles.closeBtn}
-          accessibilityRole="button"
-          accessibilityLabel="Cerrar pantalla de suscripción"
-        >
-          <X size={20} color={colors.textSecondary} />
-        </TouchableOpacity>
-      </View>
-
-      {/* Hero Header */}
-      <View style={styles.heroSection}>
-        <View style={styles.proBadge}>
-          <Sparkles size={14} color="#4F46E5" />
-          <Text style={styles.proBadgeText}>NUTRIIA PRO</Text>
-        </View>
-        <Text style={styles.title}>Potencia tu Nutrición sin Límites</Text>
-        <Text style={styles.subtitle}>
-          {isPro
-            ? "Ya tienes una suscripción Pro activa en tu cuenta."
-            : "Desbloquea análisis ilimitados de fotos, coach por voz en vivo y todas las funciones avanzadas."}
-        </Text>
-      </View>
+    <ScrollView style={styles.container} contentContainerStyle={[styles.content, { paddingTop: Math.max(insets.top, 16) }]}>
+      <PageBackHeader title="Nutrición IA Pro" backLabel="Cerrar pantalla de suscripción" onBack={handleClose} />
+      <Text style={styles.subtitle}>
+        {isPro
+          ? "Tu suscripción Pro está activa."
+          : "Análisis ilimitados de fotos y conversaciones por voz con el Coach."}
+      </Text>
 
       {/* Selector de Planes */}
       {!isPro && (
@@ -256,56 +238,10 @@ const styles = StyleSheet.create({
   },
   content: {
     ...layout.narrowPage,
-    paddingTop: Platform.OS === "ios" ? 48 : 24,
     paddingBottom: 40,
   },
-  headerBar: {
-    flexDirection: "row",
-    justifyContent: "flex-end",
-    marginBottom: 10,
-  },
-  closeBtn: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    backgroundColor: colors.card,
-    alignItems: "center",
-    justifyContent: "center",
-    borderWidth: 1,
-    borderColor: colors.cardBorder,
-  },
-  heroSection: {
-    alignItems: "center",
-    marginBottom: 24,
-    paddingHorizontal: 8,
-  },
-  proBadge: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    backgroundColor: colors.proteinLight,
-    borderWidth: 1,
-    borderColor: colors.protein,
-    paddingHorizontal: 12,
-    paddingVertical: 5,
-    borderRadius: 20,
-    marginBottom: 14,
-  },
-  proBadgeText: {
-    fontSize: 12,
-    fontWeight: "800",
-    color: colors.protein,
-    letterSpacing: 0.8,
-  },
-  title: {
-    fontSize: 26,
-    fontWeight: "800",
-    color: colors.text,
-    textAlign: "center",
-    marginBottom: 8,
-    letterSpacing: -0.5,
-  },
   subtitle: {
+    marginBottom: 18,
     fontSize: 14,
     color: colors.textSecondary,
     textAlign: "center",
