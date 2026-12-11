@@ -47,6 +47,7 @@ import { useWaterTracker } from "@/hooks/useWaterTracker";
 import { useYesterdayMeals, YesterdayMealOption } from "@/hooks/useYesterdayMeal";
 import { useActivitySync } from "@/hooks/useActivitySync";
 import { useAdaptiveReminders } from "@/hooks/useAdaptiveReminders";
+import { useAiConsent } from "@/hooks/useAiConsent";
 import { saveMealToDatabase } from "@/services/mealService";
 import { DailySummary } from "@/components/dashboard/DailySummary";
 import { DayStrip } from "@/components/dashboard/DayStrip";
@@ -56,6 +57,7 @@ import { StreakBadge } from "@/components/dashboard/StreakBadge";
 import { SmartCoachCard } from "@/components/dashboard/SmartCoachCard";
 import { MasterPlanCard } from "@/components/dashboard/MasterPlanCard";
 import { OfflineBanner } from "@/components/common/OfflineBanner";
+import { AiConsentModal } from "@/components/common/AiConsentModal";
 import { useAuthStore } from "@/stores/useAuthStore";
 import { StateCard } from "@/components/common/AppUI";
 import { colors, shadows, layout } from "@/constants/colors";
@@ -94,7 +96,7 @@ export default function DashboardScreen() {
   const router = useRouter();
   const params = useLocalSearchParams<{ date?: string }>();
   const { width } = useWindowDimensions();
-  const wide = width >= 820;
+  const wide = width >= 900;
   const compact = width < 380;
   const user = useAuthStore((state) => state.user);
   const profile = useAuthStore((state) => state.profile);
@@ -122,9 +124,11 @@ export default function DashboardScreen() {
   const [showMasterPlanBuilder, setShowMasterPlanBuilder] = useState(false);
   const [showStreakModal, setShowStreakModal] = useState(false);
   const [showGuideModal, setShowGuideModal] = useState(false);
+  const [pendingAiAction, setPendingAiAction] = useState<"camera" | "voice" | null>(null);
   const [editingMeal, setEditingMeal] = useState<MealWithItems | null>(null);
   const [showDays, setShowDays] = useState(false);
   const [activeMealType, setActiveMealType] = useState<MealType>("almuerzo");
+  const { hasConsent, setConsent, isUpdating: isUpdatingConsent } = useAiConsent();
 
   const { data, error, isLoading, isRefetching, refetch } =
     useDailyNutrition(selectedDate);
@@ -169,6 +173,23 @@ export default function DashboardScreen() {
       pathname: "/(tabs)/record",
       params: { mealType, date: getDateKey(selectedDate) },
     });
+  };
+
+  const openAiRegistration = (action: "camera" | "voice") => {
+    beginMeal();
+    if (action === "camera") {
+      router.push("/meal/camera");
+    } else {
+      setShowTextVoiceModal(true);
+    }
+  };
+
+  const handleAiRegistration = (action: "camera" | "voice") => {
+    if (hasConsent) {
+      openAiRegistration(action);
+    } else {
+      setPendingAiAction(action);
+    }
   };
 
   const handleRepeatYesterday = async (yesterdayMeal: YesterdayMealOption) => {
@@ -295,14 +316,10 @@ export default function DashboardScreen() {
         {/* Encabezado con Saludo, Guía y Racha */}
         <View style={styles.topHeader}>
           <View style={styles.greetingWrap}>
-            <Text style={styles.greetingEyebrow}>TU DIARIO PERSONAL</Text>
             <Text accessibilityRole="header" style={styles.greetingTitle}>
               {profile?.full_name
                 ? `Hola, ${profile.full_name.split(" ")[0]}`
-                : "Tu espacio de bienestar"}
-            </Text>
-            <Text style={styles.greetingSubtitle}>
-              Un día a la vez, a tu ritmo.
+                : "Tu diario"}
             </Text>
             {personalPlan && (
               <TouchableOpacity
@@ -350,53 +367,80 @@ export default function DashboardScreen() {
           </View>
         </View>
 
-        {/* Navegador de Fecha */}
-        <View style={styles.dateSelector}>
-          <View style={styles.dateRow}>
-            <TouchableOpacity
-              accessibilityRole="button"
-              accessibilityLabel="Día anterior"
-              style={styles.dateArrow}
-              onPress={() => changeDay(-1)}
-            >
-              <ChevronLeft size={18} color={colors.text} />
-            </TouchableOpacity>
-            <View style={styles.dateCenter}>
-              <TouchableOpacity accessibilityRole="button" accessibilityLabel="Elegir fecha del diario"
-                accessibilityState={{ expanded: showDays }} aria-expanded={showDays}
-                onPress={() => setShowDays((value) => !value)} style={styles.datePickerButton}>
-                <CalendarDays size={16} color={colors.primary} />
-                <View style={styles.dateCopy}>
-                  <Text style={styles.dateTitle}>
-                    {isToday ? `Hoy, ${selectedDate.toLocaleDateString("es-CL", { timeZone: APP_TIME_ZONE, day: "numeric", month: "short" })}` : formattedDate}
-                  </Text>
-                </View>
-                {showDays ? <ChevronUp size={15} color={colors.textSecondary} /> : <ChevronDown size={15} color={colors.textSecondary} />}
+        <View style={[styles.dayControls, wide && styles.dayControlsWide]}>
+          <View style={[styles.dateSelector, wide && styles.dateSelectorWide]}>
+            <View style={styles.dateRow}>
+              <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityLabel="Día anterior"
+                style={styles.dateArrow}
+                onPress={() => changeDay(-1)}
+              >
+                <ChevronLeft size={18} color={colors.text} />
               </TouchableOpacity>
-              {!isToday && (
-                <TouchableOpacity
-                  accessibilityRole="button"
-                  accessibilityLabel="Volver a hoy"
-                  onPress={() => setSelectedDate(new Date())}
-                >
-                  <Text style={styles.todayLink}>Volver a hoy</Text>
+              <View style={styles.dateCenter}>
+                <TouchableOpacity accessibilityRole="button" accessibilityLabel="Elegir fecha del diario"
+                  accessibilityState={{ expanded: showDays }} aria-expanded={showDays}
+                  onPress={() => setShowDays((value) => !value)} style={styles.datePickerButton}>
+                  <CalendarDays size={16} color={colors.primary} />
+                  <View style={styles.dateCopy}>
+                    <Text style={styles.dateTitle}>
+                      {isToday ? `Hoy, ${selectedDate.toLocaleDateString("es-CL", { timeZone: APP_TIME_ZONE, day: "numeric", month: "short" })}` : formattedDate}
+                    </Text>
+                  </View>
+                  {showDays ? <ChevronUp size={15} color={colors.textSecondary} /> : <ChevronDown size={15} color={colors.textSecondary} />}
                 </TouchableOpacity>
-              )}
+                {!isToday && (
+                  <TouchableOpacity
+                    accessibilityRole="button"
+                    accessibilityLabel="Volver a hoy"
+                    onPress={() => setSelectedDate(new Date())}
+                  >
+                    <Text style={styles.todayLink}>Volver a hoy</Text>
+                  </TouchableOpacity>
+                )}
+              </View>
+              <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityLabel="Día siguiente"
+                style={[styles.dateArrow, isToday && styles.dateArrowDisabled]}
+                onPress={() => !isToday && changeDay(1)}
+                disabled={isToday}
+              >
+                <ChevronRight
+                  size={18}
+                  color={isToday ? colors.textMuted : colors.text}
+                />
+              </TouchableOpacity>
             </View>
+            {showDays && <DayStrip date={selectedDate} onSelect={setSelectedDate} />}
+          </View>
+
+          <View style={[styles.registerActions, wide && styles.registerActionsWide]}>
             <TouchableOpacity
               accessibilityRole="button"
-              accessibilityLabel="Día siguiente"
-              style={[styles.dateArrow, isToday && styles.dateArrowDisabled]}
-              onPress={() => !isToday && changeDay(1)}
-              disabled={isToday}
+              accessibilityLabel="Añadir comida a este día"
+              activeOpacity={0.85}
+              onPress={() => {
+                beginMeal();
+                router.push({ pathname: "/(tabs)/record", params: { date: getDateKey(selectedDate) } });
+              }}
+              style={styles.addMealAction}
             >
-              <ChevronRight
-                size={18}
-                color={isToday ? colors.textMuted : colors.text}
-              />
+              <Plus size={21} color="#FFFFFF" />
+              <Text style={styles.addMealTitle}>Registrar comida</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityLabel="Registrar con foto"
+              activeOpacity={0.8}
+              onPress={() => handleAiRegistration("camera")}
+              style={styles.photoAction}
+            >
+              <Camera size={19} color={colors.primaryDark} />
+              <Text style={styles.photoActionText}>Foto IA</Text>
             </TouchableOpacity>
           </View>
-          {showDays && <DayStrip date={selectedDate} onSelect={setSelectedDate} />}
         </View>
 
         {isLoading ? (
@@ -412,47 +456,52 @@ export default function DashboardScreen() {
           />
         ) : (
           <>
-            {/* Resumen Diario: Calorías y Macronutrientes primero */}
-            <DailySummary
-              calorieGoal={data?.goal.calories ?? 2000}
-              calories={data?.consumed.calories ?? 0}
-              protein={data?.consumed.protein ?? 0}
-              proteinGoal={data?.goal.protein_g ?? 140}
-              carbs={data?.consumed.carbs ?? 0}
-              carbsGoal={data?.goal.carbs_g ?? 220}
-              fat={data?.consumed.fat ?? 0}
-              fatGoal={data?.goal.fat_g ?? 65}
-              burnedCalories={burnedCalories}
-              onExercisePress={() => setShowActivityModal(true)}
-            />
+            <View style={[styles.overviewGrid, wide && styles.overviewGridWide]}>
+              <View style={[styles.overviewEnergy, wide && styles.overviewEnergyWide]}>
+                <DailySummary
+                  calorieGoal={data?.goal.calories ?? 2000}
+                  calories={data?.consumed.calories ?? 0}
+                  protein={data?.consumed.protein ?? 0}
+                  proteinGoal={data?.goal.protein_g ?? 140}
+                  carbs={data?.consumed.carbs ?? 0}
+                  carbsGoal={data?.goal.carbs_g ?? 220}
+                  fat={data?.consumed.fat ?? 0}
+                  fatGoal={data?.goal.fat_g ?? 65}
+                  burnedCalories={burnedCalories}
+                  onExercisePress={() => setShowActivityModal(true)}
+                />
+              </View>
 
-            {/* Widget de Hidratación compacto con acción de deshacer */}
-            <WaterCard
-              totalMl={totalMl}
-              targetMl={targetMl}
-              onAddWater={async (ml) => {
-                try {
-                  await addWater(ml);
-                } catch {
-                  showAlert(
-                    "Agua",
-                    "No se pudo guardar. Revisa la conexión.",
-                  );
-                }
-              }}
-              onRemoveWater={async () => {
-                try {
-                  await removeWater(250);
-                } catch {
-                  showAlert(
-                    "Agua",
-                    "No se pudo actualizar el registro.",
-                  );
-                }
-              }}
-              canRemoveWater={canRemoveWater}
-              loading={isAdding || isRemoving}
-            />
+              <View style={[styles.overviewWater, wide && styles.overviewWaterWide]}>
+                <WaterCard
+                  totalMl={totalMl}
+                  targetMl={targetMl}
+                  onAddWater={async (ml) => {
+                    try {
+                      await addWater(ml);
+                    } catch {
+                      showAlert(
+                        "Agua",
+                        "No se pudo guardar. Revisa la conexión.",
+                      );
+                    }
+                  }}
+                  onRemoveWater={async () => {
+                    try {
+                      await removeWater(250);
+                    } catch {
+                      showAlert(
+                        "Agua",
+                        "No se pudo actualizar el registro.",
+                      );
+                    }
+                  }}
+                  canRemoveWater={canRemoveWater}
+                  loading={isAdding || isRemoving}
+                  wide={wide}
+                />
+              </View>
+            </View>
             {/* Comidas del Día */}
             <View style={styles.mealsHeading}>
               <View>
@@ -502,60 +551,12 @@ export default function DashboardScreen() {
               )}
             </View>
 
-            <TouchableOpacity
-              accessibilityRole="button"
-              accessibilityLabel="Añadir comida a este día"
-              activeOpacity={0.85}
-              onPress={() => {
-                beginMeal();
-                router.push("/(tabs)/record");
-              }}
-              style={styles.addMealAction}
-            >
-              <View style={styles.addMealIcon}>
-                <Plus size={20} color={colors.primary} />
-              </View>
-              <View style={styles.addMealCopy}>
-                <Text style={styles.addMealTitle}>Añadir comida</Text>
-                <Text style={styles.addMealDescription}>
-                  Busca alimentos, usa la cámara IA o dicta con tu voz
-                </Text>
-              </View>
-              <View style={styles.addMealArrowWrap}>
-                <ArrowUpRight size={18} color={colors.primary} />
-              </View>
-            </TouchableOpacity>
-            {/* Barra de atajos de registro rápido */}
             <View style={styles.quickActionsBar}>
               <TouchableOpacity
                 style={styles.quickActionBtn}
                 accessibilityRole="button"
-                accessibilityLabel="Registrar con foto"
-                onPress={() => {
-                  beginMeal();
-                  router.push("/meal/camera");
-                }}
-                activeOpacity={0.8}
-              >
-                <View
-                  style={[
-                    styles.quickActionIconWrap,
-                    { backgroundColor: colors.primaryLight },
-                  ]}
-                >
-                  <Camera size={18} color={colors.primary} />
-                </View>
-                <Text style={styles.quickActionText}>Foto IA</Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                style={styles.quickActionBtn}
-                accessibilityRole="button"
                 accessibilityLabel="Registrar con texto o voz"
-                onPress={() => {
-                  beginMeal();
-                  setShowTextVoiceModal(true);
-                }}
+                onPress={() => handleAiRegistration("voice")}
                 activeOpacity={0.8}
               >
                 <View
@@ -700,6 +701,26 @@ export default function DashboardScreen() {
         )}
       </ScrollView>
 
+      <AiConsentModal
+        visible={pendingAiAction !== null}
+        isUpdating={isUpdatingConsent}
+        onCancel={() => setPendingAiAction(null)}
+        onViewPrivacy={() => {
+          setPendingAiAction(null);
+          router.push("/legal");
+        }}
+        onAccept={async () => {
+          if (!pendingAiAction) return;
+          try {
+            await setConsent(true);
+            setPendingAiAction(null);
+            openAiRegistration(pendingAiAction);
+          } catch {
+            showAlert("Permiso de IA", "No se pudo guardar tu autorización. Intenta de nuevo.");
+          }
+        }}
+      />
+
       <Suspense fallback={null}>
         {/* Modal de Texto / Voz */}
         {(showTextVoiceModal || showTextVoice) && (
@@ -809,7 +830,15 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: colors.background,
   },
-  content: { ...layout.page, maxWidth: 820, alignSelf: "center" },
+  content: { ...layout.page, maxWidth: 1080, paddingHorizontal: 16, paddingTop: 14 },
+  dayControls: { gap: 10, marginBottom: 14 },
+  dayControlsWide: { flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between" },
+  overviewGrid: { gap: 12, marginBottom: 18 },
+  overviewGridWide: { flexDirection: "row", alignItems: "stretch", gap: 16 },
+  overviewEnergy: { minWidth: 0 },
+  overviewEnergyWide: { flex: 1 },
+  overviewWater: { minWidth: 0 },
+  overviewWaterWide: { width: 340 },
   summaryLayout: { gap: 0 },
   summaryWide: { flexDirection: "row", gap: 24, alignItems: "flex-start" },
   summaryMain: { flex: 1, minWidth: 0, width: "100%" },
@@ -829,19 +858,18 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    marginBottom: 16,
-    marginTop: 4,
+    marginBottom: 12,
   },
   headerRightActions: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 8,
+    gap: 6,
   },
   helpGuideBtn: {
     width: 44,
     height: 44,
-    borderRadius: 17,
-    backgroundColor: colors.primaryLight,
+    borderRadius: 14,
+    backgroundColor: colors.card,
     alignItems: "center",
     justifyContent: "center",
     borderWidth: 1,
@@ -851,18 +879,11 @@ const styles = StyleSheet.create({
     flex: 1,
     marginRight: 10,
   },
-  greetingEyebrow: { fontSize: 9, letterSpacing: 1.6, fontWeight: "700", color: colors.primary, marginBottom: 7 },
   greetingTitle: {
-    fontSize: 26,
+    fontSize: 28,
     fontWeight: "800",
     color: colors.text,
-    letterSpacing: -0.5,
-  },
-  greetingSubtitle: {
-    fontSize: 12,
-    color: colors.textSecondary,
-    marginTop: 2,
-    fontWeight: "500",
+    letterSpacing: -0.8,
   },
   headerPlanPill: {
     flexDirection: "row",
@@ -891,73 +912,55 @@ const styles = StyleSheet.create({
   },
   dateSelector: {
     backgroundColor: colors.card,
-    borderRadius: 24,
-    paddingVertical: 6,
-    paddingHorizontal: 10,
-    marginBottom: 16,
+    borderRadius: 16,
+    padding: 3,
     borderWidth: 1,
     borderColor: colors.cardBorder,
-    ...shadows.card,
-    maxWidth: 500,
-    width: "100%",
-    alignSelf: "center",
   },
+  dateSelectorWide: { flex: 1, maxWidth: 420 },
   dateRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+  registerActions: { flexDirection: "row", gap: 8 },
+  registerActionsWide: { width: 360 },
   addMealAction: {
+    flex: 1,
+    minHeight: 52,
     flexDirection: "row",
     alignItems: "center",
-    gap: 12,
-    padding: 16,
-    backgroundColor: colors.card,
-    borderRadius: 24,
-    marginTop: 16,
-    marginBottom: 12,
+    justifyContent: "center",
+    gap: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    backgroundColor: colors.forest,
+    borderRadius: 15,
+  },
+  addMealTitle: { color: "#FFFFFF", fontSize: 15, fontWeight: "800", flexShrink: 1 },
+  photoAction: {
+    minHeight: 52,
+    flexDirection: "row",
+    gap: 7,
+    borderRadius: 15,
+    backgroundColor: colors.primaryLight,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 14,
     borderWidth: 1,
     borderColor: colors.cardBorder,
-    ...shadows.card,
   },
-  addMealIcon: {
-    width: 44,
-    height: 44,
-    borderRadius: 14,
-    backgroundColor: colors.primaryLight,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  addMealCopy: { flex: 1, minWidth: 0 },
-  addMealTitle: { color: colors.text, fontSize: 15, fontWeight: "800", letterSpacing: -0.2 },
-  addMealDescription: { color: colors.textSecondary, fontSize: 12, lineHeight: 17, marginTop: 2 },
-  addMealArrowWrap: {
-    width: 32,
-    height: 32,
-    borderRadius: 10,
-    backgroundColor: colors.primaryLight,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  mealsHeading: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 10, marginTop: 4, marginBottom: 18 },
+  photoActionText: { color: colors.primaryDark, fontSize: 14, fontWeight: "800" },
+  mealsHeading: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 8, marginBottom: 12 },
   mealsDescription: { color: colors.textSecondary, fontSize: 12, marginTop: 5 },
   progressLink: { minHeight: 44, flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 12, borderRadius: 14, backgroundColor: colors.primaryLight },
   progressLinkText: { color: colors.primary, fontSize: 12, fontWeight: "700" },
   dateArrow: {
     width: 44,
     height: 44,
-    borderRadius: 16,
+    borderRadius: 12,
     backgroundColor: colors.surfaceMuted,
     justifyContent: "center",
     alignItems: "center",
   },
   dateArrowDisabled: {
     opacity: 0.3,
-  },
-  dateArrowText: {
-    fontSize: 20,
-    color: colors.text,
-    lineHeight: 22,
-    fontWeight: "600",
-  },
-  dateArrowTextDisabled: {
-    color: colors.textMuted,
   },
   dateCenter: {
     flex: 1,
@@ -974,13 +977,6 @@ const styles = StyleSheet.create({
   },
   datePickerButton: { minHeight: 44, flexDirection: "row", alignItems: "center", gap: 7, maxWidth: "100%" },
   dateCopy: { flexShrink: 1 },
-  dateSubtitle: {
-    fontSize: 11,
-    color: colors.textSecondary,
-    marginTop: 1,
-    textTransform: "capitalize",
-    fontWeight: "600",
-  },
   assistantBannersRow: {
     flexDirection: "row",
     gap: 10,
@@ -1091,6 +1087,7 @@ const styles = StyleSheet.create({
   quickActionsBar: {
     flexDirection: "row",
     gap: 8,
+    marginTop: 12,
     marginBottom: 14,
   },
   quickActionBtn: {

@@ -10,6 +10,7 @@ interface WaterCardProps {
   onRemoveWater?: () => void;
   canRemoveWater?: boolean;
   loading?: boolean;
+  wide?: boolean;
 }
 
 export function WaterCard({
@@ -19,11 +20,12 @@ export function WaterCard({
   onRemoveWater,
   canRemoveWater,
   loading,
+  wide = false,
 }: WaterCardProps) {
   const safeTarget = targetMl || 2000;
   const progressPct = Math.min(100, Math.round((totalMl / safeTarget) * 100));
-
   const isAfternoonRisk = new Date().getHours() >= 15 && progressPct < 50;
+  const remainingMl = Math.max(0, safeTarget - totalMl);
 
   return (
     <View style={styles.card}>
@@ -34,7 +36,7 @@ export function WaterCard({
           </View>
           <View style={styles.headerCopy}>
             <Text accessibilityRole="header" style={styles.overline}>Tu hidratación</Text>
-            <Text style={styles.valueText}>
+            <Text style={[styles.valueText, wide && styles.valueTextWide]}>
               {totalMl.toLocaleString("es-CL")}{" "}
               <Text style={styles.targetText}>/ {safeTarget.toLocaleString("es-CL")} ml</Text>
             </Text>
@@ -62,24 +64,7 @@ export function WaterCard({
         </View>
       </View>
 
-      {/* Barra de progreso de agua compacta y sin redundancias */}
-      <View style={styles.statusSection}>
-        <View style={styles.statusRow}>
-          <Text style={[styles.waterMessage, isAfternoonRisk && styles.waterMessageWarning]}>
-            {totalMl >= safeTarget
-              ? "Meta de agua alcanzada"
-              : isAfternoonRisk
-              ? "⚠️ Hidratación baja esta tarde"
-              : "Un vaso a la vez"}
-          </Text>
-          <Text style={styles.waterDescription}>
-            {totalMl >= safeTarget
-              ? "Registro al día"
-              : isAfternoonRisk
-              ? `Llevas solo ${progressPct}%. Toma un vaso ahora.`
-              : `${Math.max(0, safeTarget - totalMl).toLocaleString("es-CL")} ml restantes`}
-          </Text>
-        </View>
+      <View style={[styles.statusSection, wide && styles.statusSectionWide]}>
         <View
           style={styles.track}
           accessible
@@ -97,9 +82,16 @@ export function WaterCard({
         >
           <View style={[styles.fill, { width: `${progressPct}%` }]} />
         </View>
+        <View style={styles.statusRow}>
+          {isAfternoonRisk && <Text style={styles.waterMessageWarning}>Hidratación baja esta tarde</Text>}
+          <Text style={styles.waterDescription}>
+            {remainingMl > 0
+              ? `${remainingMl.toLocaleString("es-CL")} ml restantes`
+              : "Meta de agua alcanzada"}
+          </Text>
+        </View>
       </View>
 
-      {/* Botones de acción rápida con estética moderna */}
       <View style={styles.actionsRow}>
         <TouchableOpacity
           style={styles.pillBtn}
@@ -158,13 +150,14 @@ export function WaterCard({
 
 const styles = StyleSheet.create({
   card: {
+    flexGrow: 1,
+    justifyContent: "space-between",
     backgroundColor: colors.card,
-    borderRadius: 22,
+    borderRadius: 23,
     padding: 16,
     borderWidth: 1,
     borderColor: colors.cardBorder,
     ...shadows.card,
-    marginBottom: 16,
   },
   headerRow: {
     flexDirection: "row",
@@ -212,18 +205,19 @@ const styles = StyleSheet.create({
   },
   headerCopy: { flex: 1, minWidth: 0 },
   overline: {
-    fontSize: 13,
+    fontSize: 14,
     fontWeight: "800",
     color: colors.text,
     letterSpacing: -0.2,
   },
   valueText: {
-    fontSize: 19,
-    fontWeight: "900",
+    fontSize: 23,
+    fontWeight: "800",
     color: colors.text,
     letterSpacing: -0.6,
     marginTop: 1,
   },
+  valueTextWide: { fontSize: 29 },
   targetText: {
     fontSize: 12.5,
     fontWeight: "600",
@@ -243,23 +237,21 @@ const styles = StyleSheet.create({
     color: colors.water,
   },
   statusSection: {
-    marginBottom: 14,
+    marginBottom: 12,
   },
+  statusSectionWide: { padding: 12, backgroundColor: colors.waterLight, borderRadius: 12 },
   statusRow: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "baseline",
     flexWrap: "wrap",
     gap: 4,
-    marginBottom: 6,
-  },
-  waterMessage: {
-    color: colors.text,
-    fontSize: 12.5,
-    fontWeight: "700",
+    marginTop: 7,
   },
   waterMessageWarning: {
-    color: colors.warning,
+    color: colors.carbs,
+    fontSize: 11,
+    fontWeight: "700",
   },
   waterDescription: {
     fontSize: 11,
@@ -285,18 +277,18 @@ const styles = StyleSheet.create({
   },
   pillBtn: {
     flex: 1,
-    minWidth: 96,
+    minWidth: 72,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
     paddingVertical: 10,
-    paddingHorizontal: 10,
+    paddingHorizontal: 6,
     minHeight: 48,
     borderRadius: 14,
     backgroundColor: colors.waterLight,
     borderWidth: 1,
     borderColor: colors.waterTrack,
-    gap: 8,
+    gap: 5,
   },
   pillText: {
     fontSize: 12,
