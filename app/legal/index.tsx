@@ -9,9 +9,11 @@ import {
   Platform,
 } from "react-native";
 import { useRouter } from "expo-router";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { ChoiceBar, PageBackHeader } from "@/components/common/AppUI";
 import {
+  ArrowLeft,
+  ShieldCheck,
+  FileText,
+  Sparkles,
   Trash2,
 } from "lucide-react-native";
 import { colors, layout } from "@/constants/colors";
@@ -21,7 +23,6 @@ import { showAlert } from "@/utils/alerts";
 
 export default function LegalAndPrivacyScreen() {
   const router = useRouter();
-  const insets = useSafeAreaInsets();
   const { user, deleteAccount, loading } = useAuth();
   const { hasConsent, setConsent, isUpdating } = useAiConsent();
   const [activeTab, setActiveTab] = useState<"privacy" | "terms" | "ai">("privacy");
@@ -77,19 +78,52 @@ export default function LegalAndPrivacyScreen() {
   };
 
   return (
-    <ScrollView style={styles.root} contentContainerStyle={[styles.content, { paddingTop: Math.max(insets.top, 16) }]}>
-      <PageBackHeader title="Privacidad, Términos e IA" backLabel="Volver atrás" onBack={handleBack} />
-      <ChoiceBar
-        options={[
-          { value: "privacy", label: "Privacidad" },
-          { value: "terms", label: "Términos" },
-          { value: "ai", label: "Datos e IA" },
-        ]}
-        value={activeTab}
-        onChange={setActiveTab}
-        label="Documentos legales"
-        style={styles.sections}
-      />
+    <ScrollView style={styles.root} contentContainerStyle={styles.content}>
+      <View style={styles.topBar}>
+        <TouchableOpacity
+          accessibilityRole="button"
+          accessibilityLabel="Volver atrás"
+          onPress={handleBack}
+          style={styles.backBtn}
+        >
+          <ArrowLeft size={20} color={colors.text} />
+        </TouchableOpacity>
+        <Text style={styles.headerTitle}>Privacidad, Términos e IA</Text>
+      </View>
+
+      {/* Selector de pestañas */}
+      <View style={styles.tabRow}>
+        <TouchableOpacity
+          accessibilityRole="button"
+          style={[styles.tabBtn, activeTab === "privacy" && styles.tabBtnActive]}
+          onPress={() => setActiveTab("privacy")}
+        >
+          <ShieldCheck size={15} color={activeTab === "privacy" ? colors.primaryDark : colors.textSecondary} />
+          <Text style={[styles.tabText, activeTab === "privacy" && styles.tabTextActive]}>
+            Privacidad
+          </Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          accessibilityRole="button"
+          style={[styles.tabBtn, activeTab === "terms" && styles.tabBtnActive]}
+          onPress={() => setActiveTab("terms")}
+        >
+          <FileText size={15} color={activeTab === "terms" ? colors.primaryDark : colors.textSecondary} />
+          <Text style={[styles.tabText, activeTab === "terms" && styles.tabTextActive]}>
+            Términos
+          </Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          accessibilityRole="button"
+          style={[styles.tabBtn, activeTab === "ai" && styles.tabBtnActive]}
+          onPress={() => setActiveTab("ai")}
+        >
+          <Sparkles size={15} color={activeTab === "ai" ? colors.primaryDark : colors.textSecondary} />
+          <Text style={[styles.tabText, activeTab === "ai" && styles.tabTextActive]}>
+            Datos e IA
+          </Text>
+        </TouchableOpacity>
+      </View>
 
       {activeTab === "privacy" && (
         <View style={styles.card}>
@@ -200,7 +234,6 @@ export default function LegalAndPrivacyScreen() {
 }
 
 const styles = StyleSheet.create({
-  sections: { marginBottom: 16 },
   root: {
     flex: 1,
     backgroundColor: colors.background,
@@ -209,6 +242,57 @@ const styles = StyleSheet.create({
     ...layout.narrowPage,
     paddingTop: Platform.OS === "ios" ? 48 : 24,
     paddingBottom: 48,
+  },
+  topBar: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    marginBottom: 20,
+  },
+  backBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    backgroundColor: colors.card,
+    borderWidth: 1,
+    borderColor: colors.cardBorder,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  headerTitle: {
+    fontSize: 20,
+    fontWeight: "800",
+    color: colors.text,
+    letterSpacing: -0.4,
+  },
+  tabRow: {
+    flexDirection: "row",
+    gap: 8,
+    marginBottom: 18,
+  },
+  tabBtn: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+    paddingVertical: 11,
+    borderRadius: 14,
+    backgroundColor: colors.card,
+    borderWidth: 1,
+    borderColor: colors.cardBorder,
+  },
+  tabBtnActive: {
+    backgroundColor: colors.primaryLight,
+    borderColor: colors.primary,
+  },
+  tabText: {
+    fontSize: 12.5,
+    fontWeight: "700",
+    color: colors.textSecondary,
+  },
+  tabTextActive: {
+    color: colors.primaryDark,
   },
   card: {
     backgroundColor: colors.card,

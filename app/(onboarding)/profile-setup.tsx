@@ -6,9 +6,11 @@ import {
   TouchableOpacity,
   StyleSheet,
   ScrollView,
+  Platform,
 } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import {
+  ArrowLeft,
   ChevronDown,
   ChevronUp,
   Sparkles,
@@ -17,8 +19,6 @@ import {
   Info,
   Check,
 } from "lucide-react-native";
-import { AppButton, ChoiceBar, PageBackHeader } from "@/components/common/AppUI";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAuthStore } from "@/stores/useAuthStore";
 import { colors, layout } from "@/constants/colors";
 import {
@@ -35,7 +35,6 @@ import { calculateBMR, calculateTDEE, calculateNutritionGoals } from "@/utils/nu
 
 export default function ProfileSetupScreen() {
   const router = useRouter();
-  const insets = useSafeAreaInsets();
   const params = useLocalSearchParams<{ fromSettings?: string }>();
   const isFromSettings = params.fromSettings === "true";
   const { profile } = useAuthStore();
@@ -208,10 +207,37 @@ export default function ProfileSetupScreen() {
   };
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={[styles.content, { paddingTop: Math.max(insets.top, 16) }]} keyboardShouldPersistTaps="handled">
-      <PageBackHeader title={isFromSettings ? "Recalcular metas" : "Configura tu perfil"} backLabel={isFromSettings ? "Volver a ajustes" : "Volver"} onBack={handleBack} />
-      {!isFromSettings && <Text style={styles.stepIndicator}>Paso 1 de 2 · Medidas y objetivo</Text>}
-      <Text style={styles.subtitle}>Usamos tus medidas y actividad para estimar una meta que puedes ajustar después.</Text>
+    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
+      {/* Botón Volver a Ajustes / Atrás */}
+      <TouchableOpacity
+        accessibilityRole="button"
+        accessibilityLabel={isFromSettings ? "Volver a ajustes" : "Volver"}
+        hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+        style={styles.backButton}
+        onPress={handleBack}
+      >
+        <ArrowLeft size={18} color={colors.text} />
+        <Text style={styles.backButtonText}>
+          {isFromSettings ? "Volver a Ajustes" : "Atrás"}
+        </Text>
+      </TouchableOpacity>
+
+      {/* Cabecera */}
+      <View style={styles.header}>
+        <View style={styles.badgePill}>
+          <Text style={styles.stepIndicator}>
+            {isFromSettings ? "Ajustes de Perfil" : "Paso 1 de 2"}
+          </Text>
+        </View>
+        <Text style={styles.title}>
+          {isFromSettings ? "Recalibrar medidas y metas" : "Cuéntanos sobre ti"}
+        </Text>
+        <Text style={styles.subtitle}>
+          {isFromSettings
+            ? "Modifica tu peso o rutina para recalcular tus requerimientos con precisión médica."
+            : "Usaremos tus medidas para calcular una pauta adaptada a tu cuerpo y objetivo."}
+        </Text>
+      </View>
 
       {/* Tarjeta de Previsualización Inteligente en Tiempo Real */}
       {livePreview && (
@@ -257,28 +283,49 @@ export default function ProfileSetupScreen() {
       {/* 1. SEXO BIOLÓGICO */}
       <View style={styles.section}>
         <View style={styles.sectionLabelRow}>
-          <Text style={styles.sectionLabel}>Sexo biológico</Text>
+          <Text style={styles.sectionLabel}>Sexo Biológico</Text>
           <View style={styles.infoHintRow}>
             <Info size={13} color={colors.textSecondary} />
             <Text style={styles.infoHintText}>Para la fórmula metabólica</Text>
           </View>
         </View>
 
-        <ChoiceBar
-          options={[
-            { value: "male", label: "Hombre", accessibilityLabel: "Sexo biológico: Hombre" },
-            { value: "female", label: "Mujer", accessibilityLabel: "Sexo biológico: Mujer" },
-            { value: "other", label: "Otro / Neutro", accessibilityLabel: "Sexo biológico: Otro / Neutro" },
-          ]}
-          value={gender}
-          onChange={setGender}
-          label="Sexo biológico"
-        />
+        <View style={styles.genderRow}>
+          {(
+            [
+              { key: "male", label: "Hombre", emoji: "👨" },
+              { key: "female", label: "Mujer", emoji: "👩" },
+              { key: "other", label: "Otro / Neutro", emoji: "⚧️" },
+            ] as const
+          ).map((item) => {
+            const active = gender === item.key;
+            return (
+              <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityLabel={`Sexo biológico: ${item.label}`}
+                accessibilityState={{ selected: active }}
+                key={item.key}
+                style={[styles.genderCard, active && styles.genderCardActive]}
+                onPress={() => setGender(item.key)}
+              >
+                <Text style={styles.genderEmoji}>{item.emoji}</Text>
+                <Text style={[styles.genderLabel, active && styles.genderLabelActive]}>
+                  {item.label}
+                </Text>
+                {active && (
+                  <View style={styles.activeCheckIcon}>
+                    <Check size={12} color="#FFFFFF" />
+                  </View>
+                )}
+              </TouchableOpacity>
+            );
+          })}
+        </View>
       </View>
 
       {/* 2. MEDIDAS CORPORALES (EDAD, ESTATURA, PESO) */}
       <View style={styles.section}>
-        <Text style={styles.sectionLabel}>Medidas corporales</Text>
+        <Text style={styles.sectionLabel}>Medidas Corporales</Text>
 
         <View style={styles.measureCardsRow}>
           {/* Edad */}
@@ -558,7 +605,17 @@ export default function ProfileSetupScreen() {
         )}
       </View>
 
-      <AppButton title="Revisar mis metas" onPress={handleCalculateGoals} />
+      {/* Botón de Acción Principal */}
+      <TouchableOpacity
+        accessibilityRole="button"
+        accessibilityLabel={isFromSettings ? "Continuar a revisar metas" : "Calcular mis metas nutricionales"}
+        style={styles.continueButton}
+        onPress={handleCalculateGoals}
+      >
+        <Text style={styles.continueButtonText}>
+          {isFromSettings ? "Continuar a revisión de metas →" : "Calcular mis metas nutricionales →"}
+        </Text>
+      </TouchableOpacity>
     </ScrollView>
   );
 }
@@ -572,17 +629,53 @@ const styles = StyleSheet.create({
     ...layout.narrowPage,
     paddingBottom: 48,
   },
+  backButton: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    marginTop: Platform.OS === "ios" ? 18 : 12,
+    marginBottom: 14,
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    borderRadius: 12,
+    backgroundColor: colors.card,
+    borderWidth: 1,
+    borderColor: colors.cardBorder,
+    alignSelf: "flex-start",
+  },
+  backButtonText: {
+    fontSize: 14,
+    fontWeight: "600",
+    color: colors.text,
+  },
+  header: {
+    marginBottom: 20,
+  },
+  badgePill: {
+    alignSelf: "flex-start",
+    backgroundColor: colors.primaryLight,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 8,
+    marginBottom: 8,
+  },
   stepIndicator: {
     color: colors.primaryDark,
     fontWeight: "800",
     fontSize: 11,
     letterSpacing: 0.8,
-    marginBottom: 6,
+    textTransform: "uppercase",
+  },
+  title: {
+    letterSpacing: -0.6,
+    fontSize: 26,
+    fontWeight: "800",
+    color: colors.text,
   },
   subtitle: {
     fontSize: 14,
     color: colors.textSecondary,
-    marginBottom: 18,
+    marginTop: 6,
     lineHeight: 20,
   },
   liveCard: {
@@ -694,6 +787,51 @@ const styles = StyleSheet.create({
   infoHintText: {
     fontSize: 11,
     color: colors.textSecondary,
+  },
+  genderRow: {
+    flexDirection: "row",
+    gap: 10,
+  },
+  genderCard: {
+    flex: 1,
+    backgroundColor: colors.card,
+    borderWidth: 1.5,
+    borderColor: colors.cardBorder,
+    borderRadius: 16,
+    paddingVertical: 14,
+    paddingHorizontal: 8,
+    alignItems: "center",
+    justifyContent: "center",
+    position: "relative",
+  },
+  genderCardActive: {
+    borderColor: colors.primary,
+    backgroundColor: colors.primaryGhost,
+  },
+  genderEmoji: {
+    fontSize: 22,
+    marginBottom: 4,
+  },
+  genderLabel: {
+    fontSize: 13,
+    fontWeight: "600",
+    color: colors.textSecondary,
+    textAlign: "center",
+  },
+  genderLabelActive: {
+    color: colors.primaryDark,
+    fontWeight: "700",
+  },
+  activeCheckIcon: {
+    position: "absolute",
+    top: 6,
+    right: 6,
+    width: 18,
+    height: 18,
+    borderRadius: 9,
+    backgroundColor: colors.primary,
+    alignItems: "center",
+    justifyContent: "center",
   },
   measureCardsRow: {
     flexDirection: "row",
@@ -824,5 +962,17 @@ const styles = StyleSheet.create({
   },
   dietaryBody: {
     marginTop: 12,
+  },
+  continueButton: {
+    backgroundColor: colors.primary,
+    paddingVertical: 18,
+    borderRadius: 16,
+    alignItems: "center",
+    marginTop: 8,
+  },
+  continueButtonText: {
+    color: "#FFFFFF",
+    fontSize: 15,
+    fontWeight: "700",
   },
 });

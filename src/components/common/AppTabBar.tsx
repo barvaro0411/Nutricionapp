@@ -52,7 +52,7 @@ const styles = StyleSheet.create({
   wideWrapper: { paddingTop: 8, paddingHorizontal: 20, borderTopWidth: 0, backgroundColor: colors.background },
   bar: { width: "100%", maxWidth: 1000, height: 64, flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 6 },
   wideBar: {
-    maxWidth: 680,
+    maxWidth: 640,
     backgroundColor: colors.card,
     paddingHorizontal: 10,
     borderRadius: 28,
@@ -65,8 +65,8 @@ const styles = StyleSheet.create({
   activeItem: { backgroundColor: colors.primaryLight },
   icon: { width: 32, height: 32, alignItems: "center", justifyContent: "center", borderRadius: 10 },
   registerIcon: {
-    backgroundColor: colors.forest,
-    borderRadius: 13,
+    backgroundColor: colors.primary,
+    borderRadius: 18,
     width: 34,
     height: 34,
     ...shadows.glow,

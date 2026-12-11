@@ -134,14 +134,14 @@ export const layout = {
     width: "100%" as const,
     maxWidth: 980,
     alignSelf: "center" as const,
-    padding: 16,
+    padding: 20,
     paddingBottom: 40,
   },
   narrowPage: {
     width: "100%" as const,
     maxWidth: 680,
     alignSelf: "center" as const,
-    padding: 16,
+    padding: 20,
     paddingBottom: 40,
   },
 };

@@ -6,10 +6,10 @@ import {
   TouchableOpacity,
   StyleSheet,
   ScrollView,
+  ActivityIndicator,
 } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { AppButton, PageBackHeader } from "@/components/common/AppUI";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { ArrowLeft } from "lucide-react-native";
 import { supabase } from "@/services/supabase";
 import { useAuthStore } from "@/stores/useAuthStore";
 import { useQueryClient } from "@tanstack/react-query";
@@ -34,7 +34,6 @@ function parseJsonArrayParam(raw?: string): unknown[] {
 
 export default function GoalsReviewScreen() {
   const router = useRouter();
-  const insets = useSafeAreaInsets();
   const queryClient = useQueryClient();
   const { user, setProfile } = useAuthStore();
   const params = useLocalSearchParams<{
@@ -156,18 +155,42 @@ export default function GoalsReviewScreen() {
   const fatPct = Math.max(0, 100 - protPct - carbsPct);
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={[styles.content, { paddingTop: Math.max(insets.top, 16) }]} keyboardShouldPersistTaps="handled">
-      <PageBackHeader
-        title="Tus metas diarias"
-        backLabel="Volver a modificar medidas"
-        disabled={saving}
-        onBack={() => {
-          if (router.canGoBack()) router.back();
-          else router.replace({ pathname: "/(onboarding)/profile-setup", params: isFromSettings ? { fromSettings: "true" } : {} });
-        }}
-      />
-      {!isFromSettings && <Text style={styles.stepIndicator}>Paso 2 de 2 · Metas</Text>}
-      <Text style={styles.subtitle}>Revisa y ajusta los valores antes de guardarlos.</Text>
+    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
+      {isFromSettings && (
+        <TouchableOpacity
+          accessibilityRole="button"
+          accessibilityLabel="Volver a modificar medidas"
+          hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+          style={styles.backButton}
+          onPress={() => {
+            if (router.canGoBack()) {
+              router.back();
+            } else {
+              router.replace({
+                pathname: "/(onboarding)/profile-setup",
+                params: { fromSettings: "true" },
+              });
+            }
+          }}
+        >
+          <ArrowLeft size={18} color={colors.text} />
+          <Text style={styles.backButtonText}>Modificar datos</Text>
+        </TouchableOpacity>
+      )}
+      <View style={styles.header}>
+        <Text style={styles.stepIndicator}>
+          {isFromSettings ? "Reajuste de Metas" : "Paso 2 de 2"}
+        </Text>
+        <Text style={styles.title}>
+          {isFromSettings ? "Tus Nuevas Metas" : "Tus Objetivos Diarios"}
+        </Text>
+        <Text style={styles.subtitle}>
+          {isFromSettings
+            ? "Hemos recalculado tus objetivos calóricos y de macronutrientes. Puedes afinarlos antes de guardar."
+            : "Hemos calculado tus metas nutricionales personalizadas. Puedes ajustarlas según tus preferencias."}
+        </Text>
+      </View>
+
 
       {error && (
         <View style={styles.errorBox}>
@@ -317,7 +340,19 @@ export default function GoalsReviewScreen() {
         </View>
       </View>
 
-      <AppButton title={isFromSettings ? "Guardar metas" : "Guardar y comenzar"} loading={saving} onPress={handleSaveAndContinue} />
+      <TouchableOpacity accessibilityRole="button"
+        style={[styles.saveButton, saving && styles.buttonDisabled]}
+        onPress={handleSaveAndContinue}
+        disabled={saving}
+      >
+        {saving ? (
+          <ActivityIndicator color="#FFFFFF" />
+        ) : (
+          <Text style={styles.saveButtonText}>
+            {isFromSettings ? "Guardar y Aplicar Metas" : "Guardar y Comenzar"}
+          </Text>
+        )}
+      </TouchableOpacity>
     </ScrollView>
   );
 }
@@ -331,16 +366,46 @@ const styles = StyleSheet.create({
     ...layout.narrowPage,
     paddingBottom: 48,
   },
+  backButton: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    marginTop: 18,
+    marginBottom: 14,
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    borderRadius: 12,
+    backgroundColor: colors.card,
+    borderWidth: 1,
+    borderColor: colors.cardBorder,
+    alignSelf: "flex-start",
+  },
+  backButtonText: {
+    fontSize: 14,
+    fontWeight: "600",
+    color: colors.text,
+  },
+  header: {
+    marginTop: 16,
+    marginBottom: 24,
+  },
   stepIndicator: {
     color: colors.primary,
     fontWeight: "700",
     fontSize: 13,
+    textTransform: "uppercase",
+    letterSpacing: 1,
     marginBottom: 6,
+  },
+  title: {
+    fontSize: 26,
+    fontWeight: "800",
+    color: colors.text,
   },
   subtitle: {
     fontSize: 14,
     color: colors.textSecondary,
-    marginBottom: 18,
+    marginTop: 6,
     lineHeight: 20,
   },
   errorBox: {
@@ -493,5 +558,19 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: colors.textSecondary,
     marginRight: 6,
+  },
+  saveButton: {
+    backgroundColor: colors.primary,
+    paddingVertical: 18,
+    borderRadius: 16,
+    alignItems: "center",
+  },
+  buttonDisabled: {
+    opacity: 0.7,
+  },
+  saveButtonText: {
+    color: "#FFFFFF",
+    fontSize: 16,
+    fontWeight: "700",
   },
 });

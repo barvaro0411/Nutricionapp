@@ -12,6 +12,7 @@ import {
 import { useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
+  ArrowLeft,
   ArrowUpRight,
   CalendarDays,
   ChefHat,
@@ -24,8 +25,7 @@ import {
 import {
   AppButton,
   FormField,
-  ChoiceBar,
-  PageBackHeader,
+  PageHeading,
   StateCard,
 } from "@/components/common/AppUI";
 import { AiRecipeGeneratorModal } from "@/components/recipes/AiRecipeGeneratorModal";
@@ -141,8 +141,19 @@ export default function RecipesCatalogScreen() {
       ]}
       keyboardShouldPersistTaps="handled"
     >
-      <PageBackHeader title="Recetas" backLabel="Volver a mi día" onBack={() => router.canGoBack() ? router.back() : router.replace("/(tabs)")} />
-      <View style={styles.recipeActions}>
+      <View style={styles.topActionsBar}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Volver a mi día"
+          onPress={() =>
+            router.canGoBack() ? router.back() : router.replace("/(tabs)")
+          }
+          style={styles.back}
+        >
+          <ArrowLeft size={18} color={colors.primary} />
+          <Text style={styles.backText}>Volver</Text>
+        </Pressable>
+
         <View style={styles.topRightBtns}>
           <TouchableOpacity
             accessibilityRole="button"
@@ -151,7 +162,7 @@ export default function RecipesCatalogScreen() {
             onPress={() => router.push("/recipes/planner" as any)}
           >
             <CalendarDays size={16} color={colors.primaryDark} />
-            <Text style={styles.shoppingBtnText}>Plan semanal</Text>
+            <Text style={styles.shoppingBtnText}>Plan Semanal</Text>
           </TouchableOpacity>
 
           <TouchableOpacity
@@ -173,22 +184,54 @@ export default function RecipesCatalogScreen() {
             onPress={() => setGeneratorVisible(true)}
           >
             <Sparkles size={16} color="#FFFFFF" />
-            <Text style={styles.generateBtnText}>Crear con IA</Text>
+            <Text style={styles.generateBtnText}>Generar IA</Text>
           </TouchableOpacity>
         </View>
       </View>
 
-      <ChoiceBar
-        options={[
-          { value: "all", label: "Todas" },
-          { value: "ai", label: "Mis recetas" },
-          { value: "catalog", label: "Catálogo" },
-        ]}
-        value={sourceTab}
-        onChange={setSourceTab}
-        label="Origen de las recetas"
-        style={styles.sourceTabs}
+      <PageHeading
+        eyebrow="Un poco de inspiración"
+        title="Ideas para tu próxima comida"
+        description="Combina el catálogo chileno con recetas generadas por IA según tus macros y restricciones."
       />
+
+      {/* Tabs de origen */}
+      <View style={styles.sourceTabs}>
+        {[
+          {
+            key: "all" as const,
+            label: `Todas (${(userRecipes?.length || 0) + (catalogRecipes?.length || 0)})`,
+          },
+          {
+            key: "ai" as const,
+            label: `✨ Mis Recetas (${userRecipes?.length || 0})`,
+          },
+          {
+            key: "catalog" as const,
+            label: `Catálogo (${catalogRecipes?.length || 0})`,
+          },
+        ].map((tab) => {
+          const active = sourceTab === tab.key;
+          return (
+            <Pressable
+              key={tab.key}
+              accessibilityRole="button"
+              accessibilityState={{ selected: active }}
+              onPress={() => setSourceTab(tab.key)}
+              style={[styles.sourceTabChip, active && styles.sourceTabChipActive]}
+            >
+              <Text
+                style={[
+                  styles.sourceTabText,
+                  active && styles.sourceTabTextActive,
+                ]}
+              >
+                {tab.label}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </View>
       <FormField
         label="Buscar recetas"
         placeholder="Ej: pollo, avena, porotos…"
@@ -280,7 +323,7 @@ export default function RecipesCatalogScreen() {
           />
           {sourceTab === "ai" && !search && !filterCompatibleOnly ? (
             <AppButton
-              title="Crear primera receta con IA"
+              title="✨ Crear primera receta con IA"
               onPress={() => setGeneratorVisible(true)}
             />
           ) : (
@@ -468,8 +511,22 @@ export default function RecipesCatalogScreen() {
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.background },
   content: { ...layout.page },
-  recipeActions: { marginBottom: 14 },
-  sourceTabs: { marginBottom: 14 },
+  topActionsBar: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 10,
+    flexWrap: "wrap",
+    marginBottom: 14,
+  },
+  back: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    minHeight: 44,
+    paddingRight: 8,
+  },
+  backText: { fontSize: 13, fontWeight: "600", color: colors.primary },
   topRightBtns: {
     flexDirection: "row",
     flexWrap: "wrap",
@@ -480,7 +537,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
-    minHeight: 44,
+    minHeight: 40,
     paddingHorizontal: 13,
     paddingVertical: 8,
     borderRadius: 12,
@@ -495,15 +552,43 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
-    minHeight: 44,
+    minHeight: 40,
     paddingHorizontal: 14,
     paddingVertical: 8,
     borderRadius: 12,
-    backgroundColor: colors.forest,
+    backgroundColor: colors.primary,
   },
   generateBtnText: {
     fontSize: 13,
     fontWeight: "700",
+    color: "#FFFFFF",
+  },
+  sourceTabs: {
+    flexDirection: "row",
+    gap: 8,
+    marginBottom: 14,
+    flexWrap: "wrap",
+  },
+  sourceTabChip: {
+    minHeight: 38,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 999,
+    backgroundColor: colors.card,
+    borderWidth: 1,
+    borderColor: colors.cardBorder,
+    justifyContent: "center",
+  },
+  sourceTabChipActive: {
+    backgroundColor: colors.forest,
+    borderColor: colors.forest,
+  },
+  sourceTabText: {
+    fontSize: 12,
+    fontWeight: "700",
+    color: colors.textSecondary,
+  },
+  sourceTabTextActive: {
     color: "#FFFFFF",
   },
   filters: { gap: 8, paddingBottom: 12, marginBottom: 10 },

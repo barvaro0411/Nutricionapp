@@ -20,13 +20,13 @@ const features = [
   },
   {
     Icon: ChartNoAxesCombined,
-    name: "Revisa tu progreso",
+    name: "Entiende tu progreso",
     description: "Calorías, nutrientes e hidratación",
   },
   {
     Icon: Target,
-    name: "Ajusta tus metas",
-    description: "Objetivos que puedes cambiar desde tu perfil",
+    name: "Encuentra tu equilibrio",
+    description: "Metas que puedes ajustar a tu ritmo",
   },
 ];
 
@@ -68,7 +68,18 @@ export function AuthShell({
               <Text style={styles.storyBrand}>Nutrición IA</Text>
             </View>
             <View style={styles.storyBody}>
-              <Text style={styles.storyTitle}>Tu diario de alimentación</Text>
+              <View style={styles.storyTag}>
+                <Text style={styles.storyTagText}>
+                  PEQUEÑOS HÁBITOS. GRANDES CAMBIOS.
+                </Text>
+              </View>
+              <Text style={styles.storyTitle}>
+                Tu bienestar,{"\n"}un día a la vez.
+              </Text>
+              <Text style={styles.storyDescription}>
+                Conoce lo que comes, entiende tu progreso y construye hábitos
+                que se adapten a ti.
+              </Text>
               {features.map(({ Icon, name, description }) => (
                 <View style={styles.feature} key={name}>
                   <View style={styles.featureIcon}>
@@ -81,6 +92,9 @@ export function AuthShell({
                 </View>
               ))}
             </View>
+            <Text style={styles.storyFooter}>
+              Hecho para tu día a día · Chile
+            </Text>
           </View>
         )}
         <View style={[styles.formColumn, wide && styles.wideForm]}>
@@ -111,7 +125,7 @@ const styles = StyleSheet.create({
   content: {
     flexGrow: 1,
     justifyContent: "center",
-    padding: 16,
+    padding: 24,
     width: "100%",
     maxWidth: 1200,
     alignSelf: "center",
@@ -120,7 +134,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "stretch",
     padding: 32,
-    gap: 44,
+    minHeight: 700,
   },
   story: {
     flex: 1,
@@ -128,7 +142,7 @@ const styles = StyleSheet.create({
     borderRadius: 30,
     padding: 40,
     justifyContent: "space-between",
-    minHeight: 490,
+    minHeight: 650,
   },
   brand: { flexDirection: "row", alignItems: "center", gap: 12 },
   brandIcon: {
@@ -140,14 +154,36 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   storyBrand: { fontSize: 20, fontWeight: "700", color: "#FFFFFF" },
-  storyBody: { marginTop: 32 },
+  storyBody: { marginVertical: 36 },
+  storyTag: {
+    alignSelf: "flex-start",
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    borderWidth: 1,
+    borderColor: "#426456",
+    borderRadius: 20,
+  },
+  storyTagText: {
+    fontSize: 10,
+    color: colors.mint,
+    fontWeight: "600",
+    letterSpacing: 1,
+  },
   storyTitle: {
     fontSize: 48,
     lineHeight: 55,
     letterSpacing: -2,
     fontWeight: "800",
     color: "#FFFFFF",
-    marginBottom: 24,
+    marginTop: 24,
+  },
+  storyDescription: {
+    fontSize: 16,
+    lineHeight: 25,
+    color: "#CEE1D6",
+    marginTop: 18,
+    marginBottom: 28,
+    maxWidth: 380,
   },
   feature: {
     flexDirection: "row",
@@ -165,8 +201,9 @@ const styles = StyleSheet.create({
   },
   featureName: { fontSize: 14, fontWeight: "600", color: "#FFFFFF" },
   featureDescription: { fontSize: 12, color: "#CEE1D6", marginTop: 4 },
+  storyFooter: { fontSize: 12, color: "#BDD6C8" },
   formColumn: { width: "100%", maxWidth: 440, alignSelf: "center" },
-  wideForm: { flex: 1 },
+  wideForm: { flex: 1, marginLeft: 56 },
   form: {
     backgroundColor: colors.card,
     borderWidth: 1,
@@ -179,7 +216,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     gap: 10,
-    marginBottom: 20,
+    marginBottom: 32,
   },
   mobileIcon: {
     width: 44,

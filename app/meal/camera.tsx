@@ -6,7 +6,6 @@ import {
   TouchableOpacity,
   Image,
   TextInput,
-  Pressable,
   ScrollView,
   Platform,
 } from "react-native";
@@ -15,23 +14,11 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import { Camera, Image as ImageIcon, RotateCcw, Sparkles, AlertCircle } from "lucide-react-native";
 import { useMealAnalysis } from "@/hooks/useMealAnalysis";
 import { ScanningOverlay } from "@/components/meal/ScanningOverlay";
-import { colors, layout } from "@/constants/colors";
+import { colors, layout, shadows } from "@/constants/colors";
 import { MealType } from "@/types/meal";
 import { showAlert } from "@/utils/alerts";
-import { PageBackHeader, ChoiceBar } from "@/components/common/AppUI";
+import { PageBackHeader } from "@/components/common/AppUI";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-
-const captureModes = [
-  { value: "meal", label: "Plato de comida", accessibilityLabel: "Modo plato de comida" },
-  { value: "nutrition_label", label: "Etiqueta nutricional", accessibilityLabel: "Modo etiqueta nutricional" },
-] as const;
-
-const mealTypes = [
-  { value: "desayuno", label: "Desayuno", accessibilityLabel: "Elegir Desayuno" },
-  { value: "almuerzo", label: "Almuerzo", accessibilityLabel: "Elegir Almuerzo" },
-  { value: "cena", label: "Once / Cena", accessibilityLabel: "Elegir Once/Cena" },
-  { value: "snack", label: "Colación", accessibilityLabel: "Elegir Colación" },
-] as const;
 
 export default function CameraScreen() {
   const router = useRouter();
@@ -156,15 +143,78 @@ export default function CameraScreen() {
     <ScrollView style={styles.container} contentContainerStyle={[styles.content, { paddingTop: Math.max(insets.top, 20), paddingBottom: Math.max(insets.bottom, 20) + 20 }]} keyboardShouldPersistTaps="handled">
       {/* Header superior */}
       <PageBackHeader
-        title="Registrar con foto"
+        title={captureMode === "nutrition_label" ? "Lector de Etiqueta IA" : "Cámara IA"}
         backLabel="Volver a añadir alimentos"
         disabled={busy}
         onBack={() => router.canGoBack() ? router.back() : router.replace("/(tabs)/record")}
       />
 
-      <ChoiceBar options={captureModes} value={captureMode} onChange={setCaptureMode} label="Tipo de foto" disabled={busy} style={styles.modeChoice} />
-      <ChoiceBar options={mealTypes} value={mealType} onChange={setMealType} label="Momento de la comida" disabled={busy} style={styles.mealChoice} />
+      {/* Selector de modo: Plato preparado vs Etiqueta nutricional */}
+      <View style={styles.modeToggleRow}>
+        <TouchableOpacity
+          style={[styles.modeToggleBtn, captureMode === "meal" && styles.modeToggleBtnActive]}
+          onPress={() => setCaptureMode("meal")}
+          disabled={busy}
+          accessibilityRole="button"
+          accessibilityLabel="Modo plato de comida"
+        >
+          <Text
+            style={[styles.modeToggleText, captureMode === "meal" && styles.modeToggleTextActive]}
+          >
+            🍽️ Plato de comida
+          </Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          style={[
+            styles.modeToggleBtn,
+            captureMode === "nutrition_label" && styles.modeToggleBtnActive,
+          ]}
+          onPress={() => setCaptureMode("nutrition_label")}
+          disabled={busy}
+          accessibilityRole="button"
+          accessibilityLabel="Modo etiqueta nutricional"
+        >
+          <Text
+            style={[
+              styles.modeToggleText,
+              captureMode === "nutrition_label" && styles.modeToggleTextActive,
+            ]}
+          >
+            🏷️ Etiqueta nutricional
+          </Text>
+        </TouchableOpacity>
+      </View>
 
+      {/* Selector de horario de comida */}
+      <View style={styles.mealTypeRow}>
+        {(
+          [
+            { key: "desayuno", label: "Desayuno" },
+            { key: "almuerzo", label: "Almuerzo" },
+            { key: "cena", label: "Once/Cena" },
+            { key: "snack", label: "Snack" },
+          ] as const
+        ).map((item) => (
+          <TouchableOpacity
+            accessibilityRole="button" accessibilityLabel={"Elegir " + item.label} aria-pressed={mealType === item.key}
+            key={item.key}
+            style={[styles.typePill, mealType === item.key && styles.typePillActive]}
+            onPress={() => setMealType(item.key)}
+            disabled={busy}
+          >
+            <Text
+              style={[
+                styles.typePillText,
+                mealType === item.key && styles.typePillTextActive,
+              ]}
+            >
+              {item.label}
+            </Text>
+          </TouchableOpacity>
+        ))}
+      </View>
+
+      {/* Si ya hay imagen: Vista previa + Efecto de Escaneo Láser */}
       {imageUri ? (
         <View style={styles.photoContainer}>
           <View style={styles.imageFrame}>
@@ -203,14 +253,11 @@ export default function CameraScreen() {
           {!analyzing && (
             <View style={styles.noteContainer}>
               <TouchableOpacity
-                accessibilityRole="button"
-                accessibilityState={{ expanded: showNoteField }}
-                aria-expanded={showNoteField}
-                onPress={() => setShowNoteField((visible) => !visible)}
+                onPress={() => setShowNoteField(!showNoteField)}
                 style={styles.toggleNoteBtn}
               >
                 <Text style={styles.toggleNoteText}>
-                  {showNoteField ? "Ocultar nota" : "Añadir nota opcional"}
+                  {showNoteField ? "Ocultar nota" : "✏️ ¿Quieres aclararle algo a la IA?"}
                 </Text>
               </TouchableOpacity>
 
@@ -260,16 +307,13 @@ export default function CameraScreen() {
         /* Pantalla inicial de bienvenida a la cámara */
         <View style={styles.welcomeCard}>
           <View style={styles.cameraIconBadge}>
-            <Camera size={28} color={colors.primaryDark} />
+            <Camera size={38} color={colors.primary} />
           </View>
 
-          <Text accessibilityRole="header" style={styles.welcomeTitle}>
-            {captureMode === "meal" ? "Fotografía tu plato" : "Fotografía la tabla nutricional"}
-          </Text>
+          <Text style={styles.welcomeTitle}>Fotografía tu plato</Text>
           <Text style={styles.welcomeDesc}>
-            {captureMode === "meal"
-              ? "Encuadra el plato completo con buena luz. Podrás corregir las porciones antes de guardar."
-              : "Procura que se lean los valores, las unidades y el tamaño de la porción."}
+            Apunta desde arriba con buena iluminación. La IA detectará los alimentos chilenos,
+            estimará porciones en gramos y calculará las calorías al instante.
           </Text>
 
           <View style={styles.captureButtonsCol}>
@@ -283,48 +327,36 @@ export default function CameraScreen() {
               style={styles.mainCameraBtn}
               onPress={takePhoto}
               accessibilityRole="button"
-              accessibilityLabel="Tomar foto"
               disabled={busy}
               activeOpacity={0.85}
             >
               <Camera size={22} color="#FFFFFF" strokeWidth={2.4} />
-              <Text style={styles.mainCameraBtnText}>Tomar foto</Text>
+              <Text style={styles.mainCameraBtnText}>Tomar Foto Ahora</Text>
             </TouchableOpacity>
 
             <TouchableOpacity
               style={styles.galleryBtn}
               onPress={pickFromGallery}
               accessibilityRole="button"
-              accessibilityLabel="Elegir de la galería"
               disabled={busy}
               activeOpacity={0.8}
             >
               <ImageIcon size={20} color={colors.text} />
-              <Text style={styles.galleryBtnText}>Elegir de la galería</Text>
+              <Text style={styles.galleryBtnText}>Elegir de mi Galería</Text>
             </TouchableOpacity>
           </View>
 
+          {/* Nota opcional previa */}
           <View style={styles.preNoteContainer}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityState={{ expanded: showNoteField }}
-              aria-expanded={showNoteField}
-              onPress={() => setShowNoteField((visible) => !visible)}
-              style={styles.toggleNoteBtn}
-            >
-              <Text style={styles.toggleNoteText}>{showNoteField ? "Ocultar nota" : "Añadir nota opcional"}</Text>
-            </Pressable>
-            {showNoteField && (
-              <TextInput
-                accessibilityLabel="Nota para la foto"
-                style={styles.preNoteInput}
-                placeholder="Ej. Ensalada sin aderezo"
-                placeholderTextColor={colors.textMuted}
-                value={note}
-                onChangeText={setNote}
-                maxLength={200}
-              />
-            )}
+            <Text style={styles.preNoteLabel}>Aclaración opcional previa:</Text>
+            <TextInput
+              style={styles.preNoteInput}
+              placeholder="Ej: es ensalada sin aderezo / leche descremada"
+              placeholderTextColor={colors.textMuted}
+              value={note}
+              onChangeText={setNote}
+              maxLength={200}
+            />
           </View>
         </View>
       )}
@@ -342,12 +374,95 @@ const styles = StyleSheet.create({
     paddingTop: Platform.OS === "ios" ? 54 : 36,
     paddingBottom: 40,
   },
-  modeChoice: { marginBottom: 10 },
-  mealChoice: { marginBottom: 16 },
+  topNav: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginBottom: 18,
+  },
+  backBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    paddingVertical: 6,
+    paddingHorizontal: 8,
+  },
+  backBtnText: {
+    fontSize: 15,
+    fontWeight: "600",
+    color: colors.text,
+  },
+  navTitleWrap: {
+    alignItems: "center",
+  },
+  navTitle: {
+    fontSize: 18,
+    fontWeight: "800",
+    color: colors.text,
+    letterSpacing: -0.3,
+  },
+  modeToggleRow: {
+    flexDirection: "row",
+    backgroundColor: colors.surfaceMuted,
+    borderRadius: 14,
+    padding: 4,
+    marginBottom: 14,
+    borderWidth: 1,
+    borderColor: colors.cardBorder,
+  },
+  modeToggleBtn: {
+    flex: 1,
+    paddingVertical: 9,
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: 10,
+  },
+  modeToggleBtnActive: {
+    backgroundColor: colors.card,
+    ...shadows.sm,
+  },
+  modeToggleText: {
+    fontSize: 12.5,
+    fontWeight: "600",
+    color: colors.textSecondary,
+  },
+  modeToggleTextActive: {
+    color: colors.text,
+    fontWeight: "800",
+  },
+  mealTypeRow: {
+    flexDirection: "row",
+    gap: 8,
+    marginBottom: 20,
+  },
+  typePill: {
+    minHeight: 44,
+    justifyContent: "center",
+    flex: 1,
+    paddingVertical: 10,
+    backgroundColor: colors.card,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: colors.cardBorder,
+    alignItems: "center",
+  },
+  typePillActive: {
+    backgroundColor: colors.primaryLight,
+    borderColor: colors.primary,
+  },
+  typePillText: {
+    fontSize: 12.5,
+    fontWeight: "600",
+    color: colors.textSecondary,
+  },
+  typePillTextActive: {
+    color: colors.primaryDark,
+    fontWeight: "800",
+  },
   welcomeCard: {
     backgroundColor: colors.card,
     borderRadius: 24,
-    padding: 20,
+    padding: 28,
     alignItems: "center",
     borderWidth: 1,
     borderColor: colors.cardBorder,
@@ -358,9 +473,9 @@ const styles = StyleSheet.create({
     elevation: 3,
   },
   cameraIconBadge: {
-    width: 58,
-    height: 58,
-    borderRadius: 18,
+    width: 80,
+    height: 80,
+    borderRadius: 40,
     backgroundColor: colors.primaryLight,
     justifyContent: "center",
     alignItems: "center",
@@ -378,7 +493,7 @@ const styles = StyleSheet.create({
     color: colors.textSecondary,
     textAlign: "center",
     lineHeight: 21,
-    marginBottom: 18,
+    marginBottom: 26,
     paddingHorizontal: 8,
   },
   captureButtonsCol: {
@@ -387,12 +502,17 @@ const styles = StyleSheet.create({
   },
   mainCameraBtn: {
     flexDirection: "row",
-    backgroundColor: colors.forest,
+    backgroundColor: colors.primary,
     paddingVertical: 16,
     borderRadius: 16,
     justifyContent: "center",
     alignItems: "center",
     gap: 10,
+    shadowColor: colors.primary,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.3,
+    shadowRadius: 10,
+    elevation: 6,
   },
   mainCameraBtnText: {
     color: "#FFFFFF",
@@ -417,10 +537,16 @@ const styles = StyleSheet.create({
   },
   preNoteContainer: {
     width: "100%",
-    marginTop: 12,
-    paddingTop: 4,
+    marginTop: 22,
+    paddingTop: 18,
     borderTopWidth: 1,
     borderTopColor: colors.surfaceMuted,
+  },
+  preNoteLabel: {
+    fontSize: 12,
+    fontWeight: "600",
+    color: colors.textSecondary,
+    marginBottom: 6,
   },
   preNoteInput: {
     backgroundColor: colors.background,
@@ -429,7 +555,7 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     paddingHorizontal: 14,
     paddingVertical: 10,
-    fontSize: 16,
+    fontSize: 13,
     color: colors.text,
   },
   photoContainer: {
@@ -497,9 +623,7 @@ const styles = StyleSheet.create({
   },
   toggleNoteBtn: {
     alignSelf: "center",
-    minHeight: 44,
-    paddingHorizontal: 12,
-    justifyContent: "center",
+    paddingVertical: 6,
   },
   toggleNoteText: {
     fontSize: 13,
@@ -519,7 +643,7 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     paddingHorizontal: 14,
     paddingVertical: 10,
-    fontSize: 16,
+    fontSize: 13,
     color: colors.text,
   },
   applyNoteBtn: {
