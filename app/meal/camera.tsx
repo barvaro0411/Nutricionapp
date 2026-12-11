@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useRef, useState, type ChangeEvent } from "react";
 import {
   View,
   Text,
@@ -35,8 +35,12 @@ export default function CameraScreen() {
   );
   const [note, setNote] = useState("");
   const [showNoteField, setShowNoteField] = useState(false);
+  const [readingPhoto, setReadingPhoto] = useState(false);
+  const webCamera = useRef<HTMLInputElement>(null);
+  const webGallery = useRef<HTMLInputElement>(null);
 
   const { analyzePhoto, analyzing, stage, error } = useMealAnalysis();
+  const busy = readingPhoto || analyzing;
 
   // Inicia el análisis automático de inmediato al capturar
   const triggerAnalysis = async (uri: string, customNote?: string) => {
@@ -49,7 +53,36 @@ export default function CameraScreen() {
     }
   };
 
+  const acceptPhoto = (uri: string) => {
+    setImageUri(uri);
+    void triggerAnalysis(uri);
+  };
+
+  const handleWebPhoto = (event: ChangeEvent<HTMLInputElement>) => {
+    const input = event.currentTarget;
+    const photo = input.files?.[0];
+    input.value = "";
+    if (!photo) return;
+
+    setReadingPhoto(true);
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      setReadingPhoto(false);
+      if (typeof reader.result === "string") {
+        acceptPhoto(reader.result);
+      } else {
+        showAlert("Foto", "No se pudo leer la foto. Intenta elegirla de nuevo.");
+      }
+    };
+    reader.readAsDataURL(photo);
+  };
+
   const takePhoto = async () => {
+    if (Platform.OS === "web") {
+      webCamera.current?.click();
+      return;
+    }
+
     try {
       const { status } = await ImagePicker.requestCameraPermissionsAsync();
       if (status !== "granted") {
@@ -65,10 +98,7 @@ export default function CameraScreen() {
       });
 
       if (!result.canceled && result.assets[0]) {
-        const uri = result.assets[0].uri;
-        setImageUri(uri);
-        // Auto-análisis instantáneo: Snap & Scan
-        void triggerAnalysis(uri);
+        acceptPhoto(result.assets[0].uri);
       }
     } catch (err: any) {
       showAlert("Cámara", err?.message || "No se pudo abrir la cámara.");
@@ -76,6 +106,11 @@ export default function CameraScreen() {
   };
 
   const pickFromGallery = async () => {
+    if (Platform.OS === "web") {
+      webGallery.current?.click();
+      return;
+    }
+
     try {
       const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
       if (status !== "granted") {
@@ -91,10 +126,7 @@ export default function CameraScreen() {
       });
 
       if (!result.canceled && result.assets[0]) {
-        const uri = result.assets[0].uri;
-        setImageUri(uri);
-        // Auto-análisis instantáneo: Snap & Scan
-        void triggerAnalysis(uri);
+        acceptPhoto(result.assets[0].uri);
       }
     } catch (err: any) {
       showAlert("Galería", err?.message || "No se pudo acceder a las fotos.");
@@ -113,7 +145,7 @@ export default function CameraScreen() {
       <PageBackHeader
         title={captureMode === "nutrition_label" ? "Lector de Etiqueta IA" : "Cámara IA"}
         backLabel="Volver a añadir alimentos"
-        disabled={analyzing}
+        disabled={busy}
         onBack={() => router.canGoBack() ? router.back() : router.replace("/(tabs)/record")}
       />
 
@@ -122,7 +154,7 @@ export default function CameraScreen() {
         <TouchableOpacity
           style={[styles.modeToggleBtn, captureMode === "meal" && styles.modeToggleBtnActive]}
           onPress={() => setCaptureMode("meal")}
-          disabled={analyzing}
+          disabled={busy}
           accessibilityRole="button"
           accessibilityLabel="Modo plato de comida"
         >
@@ -138,7 +170,7 @@ export default function CameraScreen() {
             captureMode === "nutrition_label" && styles.modeToggleBtnActive,
           ]}
           onPress={() => setCaptureMode("nutrition_label")}
-          disabled={analyzing}
+          disabled={busy}
           accessibilityRole="button"
           accessibilityLabel="Modo etiqueta nutricional"
         >
@@ -168,7 +200,7 @@ export default function CameraScreen() {
             key={item.key}
             style={[styles.typePill, mealType === item.key && styles.typePillActive]}
             onPress={() => setMealType(item.key)}
-            disabled={analyzing}
+            disabled={busy}
           >
             <Text
               style={[
@@ -285,9 +317,17 @@ export default function CameraScreen() {
           </Text>
 
           <View style={styles.captureButtonsCol}>
+            {Platform.OS === "web" && (
+              <>
+                <input ref={webCamera} type="file" accept="image/*" capture="environment" hidden onChange={handleWebPhoto} />
+                <input ref={webGallery} type="file" accept="image/*" hidden onChange={handleWebPhoto} />
+              </>
+            )}
             <TouchableOpacity
               style={styles.mainCameraBtn}
               onPress={takePhoto}
+              accessibilityRole="button"
+              disabled={busy}
               activeOpacity={0.85}
             >
               <Camera size={22} color="#FFFFFF" strokeWidth={2.4} />
@@ -297,6 +337,8 @@ export default function CameraScreen() {
             <TouchableOpacity
               style={styles.galleryBtn}
               onPress={pickFromGallery}
+              accessibilityRole="button"
+              disabled={busy}
               activeOpacity={0.8}
             >
               <ImageIcon size={20} color={colors.text} />

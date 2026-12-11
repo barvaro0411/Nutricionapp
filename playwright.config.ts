@@ -1,5 +1,8 @@
 import { defineConfig, devices } from "@playwright/test";
 
+const externalBaseURL = process.env.PLAYWRIGHT_BASE_URL;
+const localBaseURL = "http://localhost:4173";
+
 export default defineConfig({
   testDir: "./e2e",
   fullyParallel: true,
@@ -8,7 +11,7 @@ export default defineConfig({
   workers: process.env.CI ? 1 : undefined,
   reporter: "list",
   use: {
-    baseURL: process.env.PLAYWRIGHT_BASE_URL || "http://localhost:8081",
+    baseURL: externalBaseURL || localBaseURL,
     trace: "on-first-retry",
   },
   projects: [
@@ -20,11 +23,15 @@ export default defineConfig({
       name: "mobile-chrome",
       use: { ...devices["Pixel 5"] },
     },
+    {
+      name: "iphone-webkit",
+      use: { ...devices["iPhone 15 Pro"] },
+    },
   ],
-  webServer: {
-    command: "npm run dev:web",
-    url: "http://localhost:8081",
-    reuseExistingServer: !process.env.CI,
-    timeout: 120 * 1000,
-  },
+  webServer: externalBaseURL
+    ? undefined
+    : {
+        command: "sirv dist --single --host localhost --port 4173 --quiet",
+        url: localBaseURL,
+      },
 });

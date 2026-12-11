@@ -14,7 +14,7 @@ El coach permite escuchar sus respuestas y conversar con Gemini Live en la web/P
 
 ## 🚀 Requisitos Previos
 
-* **Node.js**: v18 o v20+ (recomendado LTS)
+* **Node.js**: v20 o posterior (GitHub Actions usa v20)
 * **npm** o **yarn**
 * **Git**
 
@@ -69,6 +69,7 @@ EXPO_PUBLIC_SUPABASE_ANON_KEY=tu-anon-key-aqui
 | `npm run dev:web` | Inicia el servidor de desarrollo web en tiempo real. |
 | `npm start` | Inicia el bundler Metro de Expo para móviles y web. |
 | `npm test` | Ejecuta la suite de pruebas unitarias (Jest). |
+| `npm run test:e2e` | Prueba la PWA compilada en Chromium de escritorio y móvil y en WebKit con un iPhone 15 Pro emulado. |
 | `npm run type-check` | Verifica que no existan errores de tipos con TypeScript. |
 | `npm run lint` | Ejecuta validación estática de código con ESLint. |
 | `npm run build:pwa` | Compila la PWA lista para producción e inyecta Service Worker en `dist/`. |
@@ -76,6 +77,14 @@ EXPO_PUBLIC_SUPABASE_ANON_KEY=tu-anon-key-aqui
 | `npm run check:tooling` | Verifica integridad de seguridad en la cadena de compilación. |
 
 Para documentación detallada de arquitectura, integraciones y voz, consulta el **[Índice de Documentación](docs/README.md)**.
+
+Las pruebas de navegador cubren el inicio de sesión, las páginas legales y el registro por foto hasta comprobar la porción y la imagen en el diario al recargar. El registro por foto usa una cuenta ficticia y simula Supabase en el navegador. Para ejecutarlas, configura `EXPO_PUBLIC_SUPABASE_URL=http://localhost:4173` y `EXPO_PUBLIC_SUPABASE_ANON_KEY=ci-placeholder-anon-key` en el entorno de la compilación:
+
+```bash
+npx playwright install --only-shell chromium webkit
+npm run build:pwa
+npm run test:e2e
+```
 
 ---
 

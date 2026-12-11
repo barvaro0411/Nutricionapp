@@ -216,7 +216,7 @@ export function MealReviewItemCard({
             style={styles.gramsInput}
             keyboardType="default"
             accessibilityLabel={`Cantidad de ${item.food}`}
-            value={inputValue !== undefined ? inputValue : String(Math.round(item.grams))}
+            value={inputValue ?? String(item.grams).replace(".", ",")}
             onChangeText={(val) => {
               const res = parseQuantityInput(val, itemUnit);
               if (res.ok) {

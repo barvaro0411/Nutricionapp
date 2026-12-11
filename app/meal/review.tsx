@@ -363,7 +363,7 @@ export default function MealReviewScreen() {
             onUpdateUnit={(idx, unit) => {
               updateItemUnit(idx, unit);
               markItemEdited(idx);
-              setInputErrors((prev) => ({ ...prev, [idx]: "" }));
+              clearQuantityInput(idx);
             }}
             onAdjustDelta={(idx, delta) => {
               adjustItemGramsDelta(idx, delta);
@@ -385,21 +385,12 @@ export default function MealReviewScreen() {
               }
             }}
             onBlurQuantity={(idx) => {
-              setInputValues((prev) => {
-                const next = { ...prev };
-                delete next[idx];
-                return next;
-              });
+              if (!inputErrors[idx]) clearQuantityInput(idx);
             }}
             onSelectPortion={(idx, portion) => {
               updateItemGrams(idx, portion);
               markItemEdited(idx);
-              setInputValues((prev) => {
-                const next = { ...prev };
-                delete next[idx];
-                return next;
-              });
-              setInputErrors((prev) => ({ ...prev, [idx]: "" }));
+              clearQuantityInput(idx);
             }}
             onReconcileCalories={(idx) => {
               reconcileItemCalories(idx);
