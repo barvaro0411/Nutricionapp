@@ -1,20 +1,19 @@
 import React from "react";
 import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import {
-  ArrowUpRight,
   Barcode,
+  CalendarRange,
   Camera,
   ChefHat,
   ChevronRight,
   Mic,
-  Plus,
+  ShoppingCart,
   Sparkles,
   Star,
 } from "lucide-react-native";
-import { colors, shadows } from "@/constants/colors";
+import { colors } from "@/constants/colors";
 
 interface DashboardQuickActionsProps {
-  onAddMeal: () => void;
   onCamera: () => void;
   onTextVoice: () => void;
   onBarcode: () => void;
@@ -22,165 +21,182 @@ interface DashboardQuickActionsProps {
 }
 
 export function DashboardQuickActions({
-  onAddMeal,
   onCamera,
   onTextVoice,
   onBarcode,
   onFavorites,
 }: DashboardQuickActionsProps) {
   return (
-    <>
+    <View style={styles.quickActionsBar}>
       <TouchableOpacity
+        style={styles.quickActionBtn}
         accessibilityRole="button"
-        accessibilityLabel="Añadir comida a este día"
-        activeOpacity={0.85}
-        onPress={onAddMeal}
-        style={styles.addMealAction}
+        accessibilityLabel="Registrar con foto"
+        onPress={onCamera}
+        activeOpacity={0.8}
       >
-        <View style={styles.addMealIcon}>
-          <Plus size={20} color={colors.primary} />
+        <View
+          style={[
+            styles.quickActionIconWrap,
+            { backgroundColor: colors.primaryLight },
+          ]}
+        >
+          <Camera size={17} color={colors.primary} />
         </View>
-        <View style={styles.addMealCopy}>
-          <Text style={styles.addMealTitle}>Añadir comida</Text>
-          <Text style={styles.addMealDescription}>
-            Busca alimentos, usa la cámara IA o dicta con tu voz
-          </Text>
-        </View>
-        <View style={styles.addMealArrowWrap}>
-          <ArrowUpRight size={18} color={colors.primary} />
-        </View>
+        <Text style={styles.quickActionText}>Foto IA</Text>
       </TouchableOpacity>
 
-      <View style={styles.quickActionsBar}>
-        <TouchableOpacity
-          style={styles.quickActionBtn}
-          accessibilityRole="button"
-          accessibilityLabel="Registrar con foto"
-          onPress={onCamera}
-          activeOpacity={0.8}
+      <TouchableOpacity
+        style={styles.quickActionBtn}
+        accessibilityRole="button"
+        accessibilityLabel="Registrar con texto o voz"
+        onPress={onTextVoice}
+        activeOpacity={0.8}
+      >
+        <View
+          style={[
+            styles.quickActionIconWrap,
+            { backgroundColor: colors.proteinLight },
+          ]}
         >
-          <View
-            style={[
-              styles.quickActionIconWrap,
-              { backgroundColor: colors.primaryLight },
-            ]}
-          >
-            <Camera size={18} color={colors.primary} />
-          </View>
-          <Text style={styles.quickActionText}>Foto IA</Text>
-        </TouchableOpacity>
+          <Mic size={17} color={colors.protein} />
+        </View>
+        <Text style={styles.quickActionText}>Voz/Texto</Text>
+      </TouchableOpacity>
 
-        <TouchableOpacity
-          style={styles.quickActionBtn}
-          accessibilityRole="button"
-          accessibilityLabel="Registrar con texto o voz"
-          onPress={onTextVoice}
-          activeOpacity={0.8}
+      <TouchableOpacity
+        style={styles.quickActionBtn}
+        accessibilityRole="button"
+        accessibilityLabel="Registrar con código de barras"
+        onPress={onBarcode}
+        activeOpacity={0.8}
+      >
+        <View
+          style={[
+            styles.quickActionIconWrap,
+            { backgroundColor: colors.fatLight },
+          ]}
         >
-          <View
-            style={[
-              styles.quickActionIconWrap,
-              { backgroundColor: colors.proteinLight },
-            ]}
-          >
-            <Mic size={18} color={colors.protein} />
-          </View>
-          <Text style={styles.quickActionText}>Texto/Voz</Text>
-        </TouchableOpacity>
+          <Barcode size={17} color={colors.fat} />
+        </View>
+        <Text style={styles.quickActionText}>Código</Text>
+      </TouchableOpacity>
 
-        <TouchableOpacity
-          style={styles.quickActionBtn}
-          accessibilityRole="button"
-          accessibilityLabel="Registrar con código de barras"
-          onPress={onBarcode}
-          activeOpacity={0.8}
+      <TouchableOpacity
+        style={styles.quickActionBtn}
+        accessibilityRole="button"
+        accessibilityLabel="Registrar comida frecuente"
+        onPress={onFavorites}
+        activeOpacity={0.8}
+      >
+        <View
+          style={[
+            styles.quickActionIconWrap,
+            { backgroundColor: colors.carbsLight },
+          ]}
         >
-          <View
-            style={[
-              styles.quickActionIconWrap,
-              { backgroundColor: colors.fatLight },
-            ]}
-          >
-            <Barcode size={18} color={colors.fat} />
-          </View>
-          <Text style={styles.quickActionText}>Código</Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={styles.quickActionBtn}
-          accessibilityRole="button"
-          accessibilityLabel="Registrar comida frecuente"
-          onPress={onFavorites}
-          activeOpacity={0.8}
-        >
-          <View
-            style={[
-              styles.quickActionIconWrap,
-              { backgroundColor: colors.carbsLight },
-            ]}
-          >
-            <Star size={18} color={colors.carbs} />
-          </View>
-          <Text style={styles.quickActionText}>Frecuentes</Text>
-        </TouchableOpacity>
-      </View>
-    </>
+          <Star size={17} color={colors.carbs} />
+        </View>
+        <Text style={styles.quickActionText}>Frecuentes</Text>
+      </TouchableOpacity>
+    </View>
   );
 }
 
 interface DashboardAssistantBannersProps {
-  stacked: boolean;
   onOpenCoach: () => void;
   onOpenRecipes: () => void;
+  onOpenPlanner: () => void;
+  onOpenShopping: () => void;
 }
 
 export function DashboardAssistantBanners({
-  stacked,
   onOpenCoach,
   onOpenRecipes,
+  onOpenPlanner,
+  onOpenShopping,
 }: DashboardAssistantBannersProps) {
   return (
-    <View
-      style={[
-        styles.assistantBannersRow,
-        stacked && styles.assistantBannersStack,
-      ]}
-    >
+    <View style={styles.weekHubWrap}>
+      <Text style={styles.weekHubLabel}>TU SEMANA Y HERRAMIENTAS</Text>
+
+      <View style={styles.weekShortcutsRow}>
+        <TouchableOpacity
+          style={styles.weekTile}
+          accessibilityRole="button"
+          accessibilityLabel="Explorar recetas"
+          onPress={onOpenRecipes}
+          activeOpacity={0.8}
+        >
+          <View
+            style={[
+              styles.weekTileIcon,
+              { backgroundColor: colors.carbsLight },
+            ]}
+          >
+            <ChefHat size={17} color={colors.carbs} />
+          </View>
+          <Text style={styles.weekTileTitle} numberOfLines={1}>
+            Recetas IA
+          </Text>
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          style={styles.weekTile}
+          accessibilityRole="button"
+          accessibilityLabel="Abrir planificador semanal"
+          onPress={onOpenPlanner}
+          activeOpacity={0.8}
+        >
+          <View
+            style={[
+              styles.weekTileIcon,
+              { backgroundColor: colors.primaryLight },
+            ]}
+          >
+            <CalendarRange size={17} color={colors.primaryDark} />
+          </View>
+          <Text style={styles.weekTileTitle} numberOfLines={1}>
+            Plan semanal
+          </Text>
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          style={styles.weekTile}
+          accessibilityRole="button"
+          accessibilityLabel="Abrir lista de compras"
+          onPress={onOpenShopping}
+          activeOpacity={0.8}
+        >
+          <View
+            style={[
+              styles.weekTileIcon,
+              { backgroundColor: colors.waterLight },
+            ]}
+          >
+            <ShoppingCart size={17} color={colors.water} />
+          </View>
+          <Text style={styles.weekTileTitle} numberOfLines={1}>
+            Compras
+          </Text>
+        </TouchableOpacity>
+      </View>
+
       <TouchableOpacity
-        style={styles.bannerCard}
+        style={styles.coachShortcutRow}
         accessibilityRole="button"
         accessibilityLabel="Hablar con el coach"
         onPress={onOpenCoach}
-        activeOpacity={0.85}
+        activeOpacity={0.8}
       >
-        <View style={styles.bannerIconBadge}>
-          <Sparkles size={18} color={colors.primary} />
+        <View style={styles.coachIconBadge}>
+          <Sparkles size={17} color={colors.primary} />
         </View>
         <View style={{ flex: 1 }}>
-          <Text style={styles.bannerTitle}>Coach IA</Text>
-          <Text style={styles.bannerDesc}>¿Qué comer hoy?</Text>
-        </View>
-        <ChevronRight size={16} color={colors.textMuted} />
-      </TouchableOpacity>
-
-      <TouchableOpacity
-        style={styles.bannerCard}
-        accessibilityRole="button"
-        accessibilityLabel="Explorar recetas"
-        onPress={onOpenRecipes}
-        activeOpacity={0.85}
-      >
-        <View
-          style={[
-            styles.bannerIconBadge,
-            { backgroundColor: colors.carbsLight },
-          ]}
-        >
-          <ChefHat size={18} color={colors.carbs} />
-        </View>
-        <View style={{ flex: 1 }}>
-          <Text style={styles.bannerTitle}>Recetas y Plan</Text>
-          <Text style={styles.bannerDesc}>Plan semanal y feria</Text>
+          <Text style={styles.coachTitle}>Coach Nutricional IA</Text>
+          <Text style={styles.coachDesc}>
+            Pregunta qué comer hoy o ajusta tus macros
+          </Text>
         </View>
         <ChevronRight size={16} color={colors.textMuted} />
       </TouchableOpacity>
@@ -189,70 +205,28 @@ export function DashboardAssistantBanners({
 }
 
 const styles = StyleSheet.create({
-  addMealAction: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    padding: 16,
-    backgroundColor: colors.card,
-    borderRadius: 24,
-    marginTop: 16,
-    marginBottom: 12,
-    borderWidth: 1,
-    borderColor: colors.cardBorder,
-    ...shadows.card,
-  },
-  addMealIcon: {
-    width: 44,
-    height: 44,
-    borderRadius: 14,
-    backgroundColor: colors.primaryLight,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  addMealCopy: { flex: 1, minWidth: 0 },
-  addMealTitle: {
-    color: colors.text,
-    fontSize: 15,
-    fontWeight: "800",
-    letterSpacing: -0.2,
-  },
-  addMealDescription: {
-    color: colors.textSecondary,
-    fontSize: 12,
-    lineHeight: 17,
-    marginTop: 2,
-  },
-  addMealArrowWrap: {
-    width: 32,
-    height: 32,
-    borderRadius: 10,
-    backgroundColor: colors.primaryLight,
-    alignItems: "center",
-    justifyContent: "center",
-  },
   quickActionsBar: {
     flexDirection: "row",
     gap: 8,
-    marginBottom: 14,
+    marginTop: 12,
+    marginBottom: 18,
   },
   quickActionBtn: {
     flex: 1,
-    backgroundColor: colors.card,
-    borderRadius: 18,
-    paddingVertical: 12,
+    backgroundColor: colors.surfaceMuted,
+    borderRadius: 15,
+    paddingVertical: 10,
     alignItems: "center",
     borderWidth: 1,
     borderColor: colors.cardBorder,
-    ...shadows.card,
   },
   quickActionIconWrap: {
-    width: 34,
-    height: 34,
-    borderRadius: 11,
+    width: 32,
+    height: 32,
+    borderRadius: 10,
     justifyContent: "center",
     alignItems: "center",
-    marginBottom: 6,
+    marginBottom: 5,
   },
   quickActionText: {
     fontSize: 11,
@@ -260,42 +234,70 @@ const styles = StyleSheet.create({
     color: colors.text,
     letterSpacing: -0.1,
   },
-  assistantBannersRow: {
-    flexDirection: "row",
-    gap: 10,
+  weekHubWrap: {
     marginBottom: 14,
+    gap: 10,
   },
-  assistantBannersStack: {
-    flexDirection: "column",
+  weekHubLabel: {
+    fontSize: 11,
+    fontWeight: "800",
+    letterSpacing: 0.8,
+    color: colors.textSecondary,
+    marginTop: 4,
   },
-  bannerCard: {
-    flex: 1,
-    minHeight: 64,
+  weekShortcutsRow: {
     flexDirection: "row",
+    gap: 8,
+  },
+  weekTile: {
+    flex: 1,
+    backgroundColor: colors.surfaceMuted,
+    borderRadius: 15,
+    paddingVertical: 12,
+    paddingHorizontal: 8,
     alignItems: "center",
-    backgroundColor: colors.card,
-    padding: 12,
-    borderRadius: 18,
     borderWidth: 1,
     borderColor: colors.cardBorder,
-    ...shadows.card,
+    gap: 6,
   },
-  bannerIconBadge: {
-    width: 36,
-    height: 36,
-    borderRadius: 12,
+  weekTileIcon: {
+    width: 34,
+    height: 34,
+    borderRadius: 11,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  weekTileTitle: {
+    fontSize: 11.5,
+    fontWeight: "700",
+    color: colors.text,
+  },
+  coachShortcutRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: colors.surfaceMuted,
+    paddingHorizontal: 13,
+    paddingVertical: 12,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: colors.cardBorder,
+    gap: 10,
+  },
+  coachIconBadge: {
+    width: 34,
+    height: 34,
+    borderRadius: 11,
     backgroundColor: colors.primaryLight,
     justifyContent: "center",
     alignItems: "center",
-    marginRight: 10,
   },
-  bannerTitle: {
+  coachTitle: {
     fontSize: 13,
     fontWeight: "800",
     color: colors.text,
     letterSpacing: -0.2,
   },
-  bannerDesc: {
+  coachDesc: {
     fontSize: 11,
     color: colors.textSecondary,
     marginTop: 1,

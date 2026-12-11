@@ -9,7 +9,6 @@ import {
   HelpCircle,
   Moon,
   Sun,
-  Target,
 } from "lucide-react-native";
 import { DayStrip } from "@/components/dashboard/DayStrip";
 import { StreakBadge } from "@/components/dashboard/StreakBadge";
@@ -18,7 +17,6 @@ import { APP_TIME_ZONE } from "@/utils/dates";
 
 interface DashboardHeaderProps {
   firstName?: string | null;
-  planObjectiveTitle?: string | null;
   isDark: boolean;
   selectedDate: Date;
   formattedDate: string;
@@ -27,7 +25,6 @@ interface DashboardHeaderProps {
   onToggleDark: () => void;
   onOpenGuide: () => void;
   onOpenStreak: () => void;
-  onOpenMasterPlan: () => void;
   onChangeDay: (delta: number) => void;
   onToggleShowDays: () => void;
   onSelectDate: (date: Date) => void;
@@ -36,7 +33,6 @@ interface DashboardHeaderProps {
 
 export function DashboardHeader({
   firstName,
-  planObjectiveTitle,
   isDark,
   selectedDate,
   formattedDate,
@@ -45,7 +41,6 @@ export function DashboardHeader({
   onToggleDark,
   onOpenGuide,
   onOpenStreak,
-  onOpenMasterPlan,
   onChangeDay,
   onToggleShowDays,
   onSelectDate,
@@ -53,7 +48,7 @@ export function DashboardHeader({
 }: DashboardHeaderProps) {
   return (
     <>
-      {/* Encabezado con Saludo, Guía y Racha */}
+      {/* Encabezado limpio con Saludo, Tema, Guía y Racha */}
       <View style={styles.topHeader}>
         <View style={styles.greetingWrap}>
           <Text style={styles.greetingEyebrow}>TU DIARIO PERSONAL</Text>
@@ -61,22 +56,6 @@ export function DashboardHeader({
             {firstName ? `Hola, ${firstName}` : "Tu espacio de bienestar"}
           </Text>
           <Text style={styles.greetingSubtitle}>Un día a la vez, a tu ritmo.</Text>
-          {planObjectiveTitle && (
-            <TouchableOpacity
-              onPress={onOpenMasterPlan}
-              activeOpacity={0.7}
-              style={styles.headerPlanPill}
-              accessibilityRole="button"
-              accessibilityLabel={`Plan Maestro activo: ${planObjectiveTitle}`}
-            >
-              <View style={styles.headerPlanDot} />
-              <Target size={13} color={colors.primaryDark} />
-              <Text style={styles.headerPlanPillText} numberOfLines={1}>
-                {planObjectiveTitle}
-              </Text>
-              <ChevronRight size={13} color={colors.primaryDark} />
-            </TouchableOpacity>
-          )}
         </View>
         <View style={styles.headerRightActions}>
           <TouchableOpacity
@@ -219,31 +198,6 @@ const styles = StyleSheet.create({
     color: colors.textSecondary,
     marginTop: 2,
     fontWeight: "500",
-  },
-  headerPlanPill: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    alignSelf: "flex-start",
-    backgroundColor: colors.primaryLight,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 20,
-    marginTop: 8,
-    borderWidth: 1,
-    borderColor: colors.cardBorder,
-  },
-  headerPlanDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: colors.primary,
-  },
-  headerPlanPillText: {
-    fontSize: 11.5,
-    fontWeight: "700",
-    color: colors.primaryDark,
-    maxWidth: 240,
   },
   dateSelector: {
     backgroundColor: colors.card,

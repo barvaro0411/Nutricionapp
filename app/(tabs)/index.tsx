@@ -22,7 +22,7 @@ import {
   useWindowDimensions,
 } from "react-native";
 import { useRouter, useLocalSearchParams } from "expo-router";
-import { ArrowUpRight } from "lucide-react-native";
+import { ArrowUpRight, Plus } from "lucide-react-native";
 import { useThemeStore } from "@/stores/useThemeStore";
 import { useDailyNutrition } from "@/hooks/useDailyNutrition";
 import { useWaterTracker } from "@/hooks/useWaterTracker";
@@ -80,7 +80,6 @@ export default function DashboardScreen() {
   const params = useLocalSearchParams<{ date?: string }>();
   const { width } = useWindowDimensions();
   const wide = width >= 820;
-  const compact = width < 380;
   const user = useAuthStore((state) => state.user);
   const profile = useAuthStore((state) => state.profile);
   const { isDark, toggleDark } = useThemeStore();
@@ -279,7 +278,6 @@ export default function DashboardScreen() {
       >
         <DashboardHeader
           firstName={profile?.full_name ? profile.full_name.split(" ")[0] : null}
-          planObjectiveTitle={personalPlan?.user.objectiveTitle ?? null}
           isDark={isDark}
           selectedDate={selectedDate}
           formattedDate={formattedDate}
@@ -288,7 +286,6 @@ export default function DashboardScreen() {
           onToggleDark={toggleDark}
           onOpenGuide={() => setShowGuideModal(true)}
           onOpenStreak={() => setShowStreakModal(true)}
-          onOpenMasterPlan={() => setShowMasterPlanModal(true)}
           onChangeDay={changeDay}
           onToggleShowDays={() => setShowDays((value) => !value)}
           onSelectDate={setSelectedDate}
@@ -351,25 +348,40 @@ export default function DashboardScreen() {
             />
             {/* Comidas del Día */}
             <View style={styles.mealsHeading}>
-              <View>
+              <View style={{ flex: 1, minWidth: 160 }}>
                 <Text accessibilityRole="header" style={styles.mealsHeaderTitle}>
                   Tus comidas
                 </Text>
                 <Text style={styles.mealsDescription}>
                   {distinctMoments > 0
                     ? `${distinctMoments} de 4 momentos · ${totalFoodsCount} ${totalFoodsCount === 1 ? "alimento" : "alimentos"}`
-                    : "Sin registros aún en este día"}
+                    : "Toca + en cualquier comida o usa los atajos rápidos"}
                 </Text>
               </View>
-              <TouchableOpacity
-                accessibilityRole="button"
-                accessibilityLabel="Ver tendencias de alimentación"
-                onPress={() => router.push("/(tabs)/history")}
-                style={styles.progressLink}
-              >
-                <Text style={styles.progressLinkText}>Ver progreso</Text>
-                <ArrowUpRight size={16} color={colors.primary} />
-              </TouchableOpacity>
+              <View style={styles.mealsHeadingActions}>
+                <TouchableOpacity
+                  accessibilityRole="button"
+                  accessibilityLabel="Añadir comida a este día"
+                  activeOpacity={0.85}
+                  onPress={() => {
+                    beginMeal();
+                    router.push("/(tabs)/record");
+                  }}
+                  style={styles.addMealPill}
+                >
+                  <Plus size={15} color="#FFFFFF" strokeWidth={2.6} />
+                  <Text style={styles.addMealPillText}>Añadir</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  accessibilityRole="button"
+                  accessibilityLabel="Ver tendencias de alimentación"
+                  onPress={() => router.push("/(tabs)/history")}
+                  style={styles.progressLink}
+                >
+                  <Text style={styles.progressLinkText}>Progreso</Text>
+                  <ArrowUpRight size={15} color={colors.primary} />
+                </TouchableOpacity>
+              </View>
             </View>
 
             <View style={styles.mealGrid}>
@@ -399,10 +411,6 @@ export default function DashboardScreen() {
             </View>
 
             <DashboardQuickActions
-              onAddMeal={() => {
-                beginMeal();
-                router.push("/(tabs)/record");
-              }}
               onCamera={() => {
                 beginMeal();
                 router.push("/meal/camera");
@@ -449,9 +457,10 @@ export default function DashboardScreen() {
                 style={[styles.summarySide, wide && isToday && styles.summarySideWide]}
               >
                 <DashboardAssistantBanners
-                  stacked={compact || (wide && isToday)}
                   onOpenCoach={() => router.push("/coach")}
                   onOpenRecipes={() => router.push("/recipes")}
+                  onOpenPlanner={() => router.push("/recipes/planner" as any)}
+                  onOpenShopping={() => router.push("/recipes/shopping-list")}
                 />
 
                 {/* Plan Maestro + Checklist Diario */}
@@ -596,15 +605,36 @@ const styles = StyleSheet.create({
     marginTop: 4,
     marginBottom: 18,
   },
-  mealsDescription: { color: colors.textSecondary, fontSize: 12, marginTop: 5 },
+  mealsDescription: { color: colors.textSecondary, fontSize: 12, marginTop: 4 },
+  mealsHeadingActions: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+  addMealPill: {
+    minHeight: 40,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    paddingHorizontal: 13,
+    borderRadius: 13,
+    backgroundColor: colors.primary,
+  },
+  addMealPillText: {
+    color: "#FFFFFF",
+    fontSize: 12.5,
+    fontWeight: "800",
+  },
   progressLink: {
-    minHeight: 44,
+    minHeight: 40,
     flexDirection: "row",
     alignItems: "center",
     gap: 4,
-    paddingHorizontal: 12,
-    borderRadius: 14,
-    backgroundColor: colors.primaryLight,
+    paddingHorizontal: 11,
+    borderRadius: 13,
+    backgroundColor: colors.surfaceMuted,
+    borderWidth: 1,
+    borderColor: colors.cardBorder,
   },
   progressLinkText: { color: colors.primary, fontSize: 12, fontWeight: "700" },
   loaderContainer: {

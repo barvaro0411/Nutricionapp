@@ -20,9 +20,12 @@ import {
   CalendarDays,
   Check,
   RotateCcw,
-  FileText,
   Scale,
   UtensilsCrossed,
+  Sunrise,
+  Utensils,
+  Moon,
+  Coffee,
 } from "lucide-react-native";
 import { useMealReviewStore } from "@/stores/useMealReviewStore";
 import { useFavoriteMeals } from "@/hooks/useFavoriteMeals";
@@ -31,18 +34,29 @@ import { CHILEAN_CATALOG_METADATA } from "@/constants/chileanPresets";
 import { useAiConsent } from "@/hooks/useAiConsent";
 import { AiConsentModal } from "@/components/common/AiConsentModal";
 import { MealType } from "@/types/meal";
-import { colors, layout } from "@/constants/colors";
+import { colors, layout, shadows } from "@/constants/colors";
 import { PageHeading } from "@/components/common/AppUI";
-import { getDateKey, dateForMealRoute, loggedAtForDate, APP_TIME_ZONE } from "@/utils/dates";
+import {
+  getDateKey,
+  dateForMealRoute,
+  loggedAtForDate,
+  APP_TIME_ZONE,
+} from "@/utils/dates";
 
 const TextVoiceModal = lazy(() =>
-  import("@/components/meal/TextVoiceModal").then((m) => ({ default: m.TextVoiceModal }))
+  import("@/components/meal/TextVoiceModal").then((m) => ({
+    default: m.TextVoiceModal,
+  }))
 );
 const FavoritesModal = lazy(() =>
-  import("@/components/meal/FavoritesModal").then((m) => ({ default: m.FavoritesModal }))
+  import("@/components/meal/FavoritesModal").then((m) => ({
+    default: m.FavoritesModal,
+  }))
 );
 const UsdaSearchModal = lazy(() =>
-  import("@/components/meal/UsdaSearchModal").then((m) => ({ default: m.UsdaSearchModal }))
+  import("@/components/meal/UsdaSearchModal").then((m) => ({
+    default: m.UsdaSearchModal,
+  }))
 );
 
 function guessChileanMealTypeByHour(): MealType {
@@ -66,7 +80,7 @@ export default function RecordScreen() {
   const [showFavoritesModal, setShowFavoritesModal] = useState(false);
   const [showSearchModal, setShowSearchModal] = useState(false);
   const [pendingAiAction, setPendingAiAction] = useState<
-    "camera" | "nutrition_label" | "voice" | null
+    "camera" | "voice" | null
   >(null);
 
   useEffect(() => {
@@ -79,7 +93,9 @@ export default function RecordScreen() {
   const yesterdayMealForType = yesterdayMeals?.[selectedMealType];
 
   const habitualFavorite =
-    favorites.find((f) => f.meal_type === selectedMealType) || favorites[0] || null;
+    favorites.find((f) => f.meal_type === selectedMealType) ||
+    favorites[0] ||
+    null;
 
   const beginMeal = () => {
     useMealReviewStore.getState().reset();
@@ -87,341 +103,449 @@ export default function RecordScreen() {
     useMealReviewStore.getState().setMealType(selectedMealType);
   };
 
-  const mealTypes: { type: MealType; label: string; emoji: string }[] = [
-    { type: "desayuno", label: "Desayuno", emoji: "🌅" },
-    { type: "almuerzo", label: "Almuerzo", emoji: "🍽️" },
-    { type: "cena", label: "Once / Cena", emoji: "🥗" },
-    { type: "snack", label: "Colación", emoji: "🍎" },
+  const mealTypes: {
+    type: MealType;
+    label: string;
+    Icon: typeof Sunrise;
+  }[] = [
+    { type: "desayuno", label: "Desayuno", Icon: Sunrise },
+    { type: "almuerzo", label: "Almuerzo", Icon: Utensils },
+    { type: "cena", label: "Once / Cena", Icon: Moon },
+    { type: "snack", label: "Colación", Icon: Coffee },
   ];
 
   return (
     <>
-      <ScrollView style={styles.container} contentContainerStyle={styles.content}>
-        <PageHeading eyebrow="Tu diario de alimentación" title="Añadir alimentos" description="Busca un alimento o registra tu plato completo. Revisa la porción y guarda cuando esté listo." />
+      <ScrollView
+        style={styles.container}
+        contentContainerStyle={styles.content}
+      >
+        <PageHeading
+          eyebrow="Registrar alimentación"
+          title="Añadir comida"
+          description="Elige el momento del día y registra por búsqueda, foto, voz o código de barras."
+        />
+
         <View style={styles.dateBanner}>
-          <CalendarDays size={18} color={colors.primary} />
-          <Text style={styles.dateText}>{dateKey === getDateKey() ? "Hoy" : "Registrando para"} · {selectedDate.toLocaleDateString("es-CL", { timeZone: APP_TIME_ZONE, day: "numeric", month: "long" })}</Text>
-          {dateKey !== getDateKey() && <TouchableOpacity accessibilityRole="button" onPress={() => router.setParams({ date: getDateKey() })} style={styles.todayButton}><Text style={styles.todayText}>Ir a hoy</Text></TouchableOpacity>}
+          <CalendarDays size={16} color={colors.primary} />
+          <Text style={styles.dateText}>
+            {dateKey === getDateKey() ? "Hoy" : "Registrando para"} ·{" "}
+            {selectedDate.toLocaleDateString("es-CL", {
+              timeZone: APP_TIME_ZONE,
+              day: "numeric",
+              month: "long",
+            })}
+          </Text>
+          {dateKey !== getDateKey() && (
+            <TouchableOpacity
+              accessibilityRole="button"
+              onPress={() => router.setParams({ date: getDateKey() })}
+              style={styles.todayButton}
+            >
+              <Text style={styles.todayText}>Ir a hoy</Text>
+            </TouchableOpacity>
+          )}
         </View>
-        {/* Selector de Tiempo de Comida */}
+
+        {/* Paso 1: Momento del día */}
         <View style={styles.section}>
-          <Text style={styles.sectionTitle}>1. Elige la comida</Text>
+          <Text style={styles.sectionTitle}>1. Momento del día</Text>
           <View style={styles.mealTypesRow}>
-            {mealTypes.map((m) => {
-              const active = selectedMealType === m.type;
+            {mealTypes.map(({ type, label, Icon }) => {
+              const active = selectedMealType === type;
               return (
                 <TouchableOpacity
-                  key={m.type}
-                  style={[styles.mealTypeChip, active && styles.mealTypeChipActive]}
+                  key={type}
+                  style={[
+                    styles.mealTypeChip,
+                    active && styles.mealTypeChipActive,
+                  ]}
                   accessibilityRole="button"
-                  accessibilityLabel={`Elegir ${m.label}`}
+                  accessibilityLabel={`Elegir ${label}`}
                   accessibilityState={{ selected: active }}
                   aria-pressed={active}
-                  onPress={() => setSelectedMealType(m.type)}
+                  onPress={() => setSelectedMealType(type)}
                   activeOpacity={0.8}
                 >
-                  <Text style={styles.mealTypeEmoji}>{m.emoji}</Text>
+                  <Icon
+                    size={18}
+                    color={active ? colors.primaryDark : colors.textSecondary}
+                    strokeWidth={active ? 2.4 : 1.9}
+                  />
                   <Text
                     style={[
                       styles.mealTypeLabel,
                       active && styles.mealTypeLabelActive,
                     ]}
+                    numberOfLines={1}
                   >
-                    {m.label}
+                    {label}
                   </Text>
-                  {active && <View style={styles.mealCheck}><Check size={10} color="white" strokeWidth={3} /></View>}
+                  {active && (
+                    <View style={styles.mealCheck}>
+                      <Check size={9} color="#FFFFFF" strokeWidth={3} />
+                    </View>
+                  )}
                 </TouchableOpacity>
               );
             })}
           </View>
         </View>
 
-        {/* Repetir comida de ayer (1 toque sin llamadas a IA) */}
-        {yesterdayMealForType && (
+        {/* Atajo de 1 toque: Repetir ayer o comida habitual */}
+        {yesterdayMealForType ? (
           <TouchableOpacity
-            style={styles.yesterdayBanner}
+            style={styles.quickRepeatBanner}
             accessibilityRole="button"
             accessibilityLabel={`Repetir comida de ayer: ${yesterdayMealForType.summaryLabel}`}
             activeOpacity={0.85}
             onPress={() => {
               beginMeal();
-              useMealReviewStore.getState().loadFavoriteCombo(yesterdayMealForType, selectedMealType);
+              useMealReviewStore
+                .getState()
+                .loadFavoriteCombo(yesterdayMealForType, selectedMealType);
               router.push("/meal/review");
             }}
           >
-            <View style={styles.yesterdayIconWrap}>
-              <RotateCcw size={18} color={colors.water} />
+            <View style={styles.repeatIconWrap}>
+              <RotateCcw size={17} color={colors.water} />
             </View>
             <View style={{ flex: 1 }}>
-              <Text style={styles.yesterdayOverline}>REPETIR DE AYER · 1 TOQUE</Text>
-              <Text style={styles.yesterdayTitle}>
+              <Text style={styles.repeatOverline}>REPETIR DE AYER · 1 TOQUE</Text>
+              <Text style={styles.repeatTitle} numberOfLines={1}>
                 {yesterdayMealForType.summaryLabel}
               </Text>
-              <Text style={styles.yesterdayMeta}>
-                {Math.round(yesterdayMealForType.total_calories)} kcal · {Math.round(yesterdayMealForType.total_protein)}g Prot · Cargar en 1 toque
+              <Text style={styles.repeatMeta}>
+                {Math.round(yesterdayMealForType.total_calories)} kcal ·{" "}
+                {Math.round(yesterdayMealForType.total_protein)} g proteína
               </Text>
             </View>
-            <ChevronRight size={18} color={colors.water} />
+            <ChevronRight size={17} color={colors.water} />
           </TouchableOpacity>
-        )}
-
-        {/* Predicción de comida habitual por horario (1 toque sin llamadas a IA) */}
-        {habitualFavorite && (
+        ) : habitualFavorite ? (
           <TouchableOpacity
-            style={styles.habitualBanner}
+            style={[
+              styles.quickRepeatBanner,
+              {
+                backgroundColor: colors.carbsLight,
+                borderColor: colors.cardBorder,
+              },
+            ]}
             accessibilityRole="button"
             accessibilityLabel={`Registrar comida habitual ${habitualFavorite.title}`}
             activeOpacity={0.85}
             onPress={() => {
               beginMeal();
-              useMealReviewStore.getState().loadFavoriteCombo(habitualFavorite, selectedMealType);
+              useMealReviewStore
+                .getState()
+                .loadFavoriteCombo(habitualFavorite, selectedMealType);
               router.push("/meal/review");
             }}
           >
-            <View style={styles.habitualIconWrap}>
-              <Star size={18} color={colors.carbs} />
+            <View
+              style={[
+                styles.repeatIconWrap,
+                { backgroundColor: colors.warningLight },
+              ]}
+            >
+              <Star size={17} color={colors.carbs} />
             </View>
             <View style={{ flex: 1 }}>
-              <Text style={styles.habitualOverline}>SUGERENCIA HABITUAL · 1 TOQUE</Text>
-              <Text style={styles.habitualTitle}>
-                ¿Repetiste &ldquo;{habitualFavorite.title}&rdquo;?
+              <Text style={[styles.repeatOverline, { color: colors.carbs }]}>
+                TU FAVORITA HABITUAL · 1 TOQUE
               </Text>
-              <Text style={styles.habitualMeta}>
-                {Math.round(habitualFavorite.total_calories)} kcal · {Math.round(habitualFavorite.total_protein)}g Prot · Toca para revisar y guardar
+              <Text style={styles.repeatTitle} numberOfLines={1}>
+                {habitualFavorite.title}
+              </Text>
+              <Text style={styles.repeatMeta}>
+                {Math.round(habitualFavorite.total_calories)} kcal ·{" "}
+                {Math.round(habitualFavorite.total_protein)} g proteína
               </Text>
             </View>
-            <ChevronRight size={18} color={colors.carbs} />
+            <ChevronRight size={17} color={colors.carbs} />
           </TouchableOpacity>
-        )}
+        ) : null}
 
-        {/* Sección de Métodos de Registro */}
-        <Text style={styles.sectionTitle}>2. Añade lo que comiste</Text>
-        <TouchableOpacity style={styles.searchCard} accessibilityRole="button" accessibilityLabel="Buscar un alimento" activeOpacity={0.85}
-          onPress={() => { beginMeal(); setShowSearchModal(true); }}>
-          <View style={styles.searchTop}><View style={styles.searchIcon}><Search size={24} color={colors.mint} /></View><View style={styles.catalogBadge}><Text style={styles.catalogBadgeText}>{CHILEAN_CATALOG_METADATA.badgeLabel.toUpperCase()}</Text></View></View>
-          <Text style={styles.searchTitle}>Encuentra tu alimento</Text>
-          <Text style={styles.searchDescription}>Busca en español, elige cómo está preparado y ajusta tu porción.</Text>
-          <View style={styles.searchField}><Search size={17} color={colors.primary} /><Text style={styles.searchPlaceholder}>Arroz cocido, pollo, yogur…</Text><ChevronRight size={18} color={colors.primary} /></View>
-        </TouchableOpacity>
-        <TouchableOpacity style={styles.manualCard} accessibilityRole="button" accessibilityLabel="Ingresar alimento manualmente" activeOpacity={0.8}
-          onPress={() => { beginMeal(); router.push({ pathname: "/meal/review", params: { manual: "1" } }); }}>
-          <PencilLine size={20} color={colors.primary} /><View style={styles.methodInfo}><Text style={styles.methodTitle}>Tengo la etiqueta nutricional</Text><Text style={styles.methodDesc}>Ingresa la porción y sus nutrientes a mano.</Text></View><ChevronRight size={18} color={colors.textMuted} />
-        </TouchableOpacity>
-        <Text style={styles.otherMethodsTitle}>O registra tu plato de otra forma</Text>
+        {/* Paso 2: Métodos principales de registro */}
+        <Text style={styles.sectionTitle}>2. ¿Cómo quieres registrarlo?</Text>
 
-        {/* 1. Foto con IA (Destacada) */}
+        {/* Buscador principal */}
         <TouchableOpacity
-          style={[styles.methodCard, styles.methodCardFeatured]}
+          style={styles.searchCard}
           accessibilityRole="button"
-          accessibilityLabel="Registrar con foto de comida"
+          accessibilityLabel="Buscar un alimento"
+          activeOpacity={0.85}
           onPress={() => {
             beginMeal();
-            if (!hasConsent) {
-              setPendingAiAction("camera");
-              return;
-            }
-            router.push({
-              pathname: "/meal/camera",
-              params: { suggestedMealType: selectedMealType },
-            });
+            setShowSearchModal(true);
           }}
-          activeOpacity={0.85}
         >
-          <View style={[styles.iconCircle, { backgroundColor: colors.primary }]}>
-            <Camera size={24} color="#FFFFFF" />
+          <View style={styles.searchTop}>
+            <View style={styles.searchTitleWrap}>
+              <Text style={styles.searchTitle}>Buscar alimento</Text>
+              <Text style={styles.searchDescription}>
+                Catálogo chileno y USDA con porciones claras
+              </Text>
+            </View>
+            <View style={styles.catalogBadge}>
+              <Text style={styles.catalogBadgeText}>
+                {CHILEAN_CATALOG_METADATA.badgeLabel.toUpperCase()}
+              </Text>
+            </View>
           </View>
-          <View style={styles.methodInfo}>
-            <View style={styles.titleRow}>
-              <Text style={styles.methodTitle}>Foto IA de tu plato</Text>
-              <View style={styles.featuredBadge}>
-                <Sparkles size={11} color="#FFFFFF" />
-                <Text style={styles.featuredBadgeText}>CON IA</Text>
+          <View style={styles.searchField}>
+            <Search size={17} color={colors.primary} />
+            <Text style={styles.searchPlaceholder}>
+              Arroz cocido, marraqueta, pollo, yogur…
+            </Text>
+            <ChevronRight size={18} color={colors.primary} />
+          </View>
+        </TouchableOpacity>
+
+        {/* Grilla 2x2 simétrica de métodos rápidos */}
+        <View style={styles.grid2x2}>
+          {/* Foto IA (Plato o Etiqueta) */}
+          <TouchableOpacity
+            style={[styles.gridCard, styles.gridCardPrimary]}
+            accessibilityRole="button"
+            accessibilityLabel="Registrar con foto de comida"
+            onPress={() => {
+              beginMeal();
+              if (!hasConsent) {
+                setPendingAiAction("camera");
+                return;
+              }
+              router.push({
+                pathname: "/meal/camera",
+                params: { suggestedMealType: selectedMealType },
+              });
+            }}
+            activeOpacity={0.85}
+          >
+            <View style={styles.gridCardTop}>
+              <View
+                style={[styles.gridIcon, { backgroundColor: colors.primary }]}
+              >
+                <Camera size={20} color="#FFFFFF" />
+              </View>
+              <View style={styles.aiPill}>
+                <Sparkles size={10} color="#FFFFFF" />
+                <Text style={styles.aiPillText}>IA</Text>
               </View>
             </View>
-            <Text style={styles.methodDesc}>
-              Fotografía tu plato y revisa los alimentos y las porciones que estima la IA.
+            <Text style={styles.gridCardTitle}>Foto IA</Text>
+            <Text style={styles.gridCardDesc}>
+              Plato completo o etiqueta nutricional
             </Text>
-          </View>
-          <ChevronRight size={18} color={colors.primary} />
-        </TouchableOpacity>
+          </TouchableOpacity>
 
-        {/* 2. Lector de Etiqueta Nutricional con IA */}
-        <TouchableOpacity
-          style={styles.methodCard}
-          accessibilityRole="button"
-          accessibilityLabel="Leer etiqueta nutricional con IA"
-          onPress={() => {
-            beginMeal();
-            if (!hasConsent) {
-              setPendingAiAction("nutrition_label");
-              return;
-            }
-            router.push({
-              pathname: "/meal/camera",
-              params: { suggestedMealType: selectedMealType, mode: "nutrition_label" },
-            });
-          }}
-          activeOpacity={0.85}
-        >
-          <View style={[styles.iconCircle, { backgroundColor: colors.dangerLight }]}>
-            <FileText size={22} color="#DB2777" />
-          </View>
-          <View style={styles.methodInfo}>
-            <View style={styles.titleRow}>
-              <Text style={styles.methodTitle}>Foto a Etiqueta Nutricional</Text>
-              <View style={[styles.featuredBadge, { backgroundColor: "#DB2777" }]}>
-                <Sparkles size={11} color="#FFFFFF" />
-                <Text style={styles.featuredBadgeText}>CON IA</Text>
+          {/* Voz o Texto */}
+          <TouchableOpacity
+            style={styles.gridCard}
+            accessibilityRole="button"
+            accessibilityLabel="Registrar con texto o voz"
+            onPress={() => {
+              beginMeal();
+              if (!hasConsent) {
+                setPendingAiAction("voice");
+                return;
+              }
+              setShowTextVoiceModal(true);
+            }}
+            activeOpacity={0.85}
+          >
+            <View style={styles.gridCardTop}>
+              <View
+                style={[
+                  styles.gridIcon,
+                  { backgroundColor: colors.proteinLight },
+                ]}
+              >
+                <Mic size={20} color={colors.protein} />
               </View>
             </View>
-            <Text style={styles.methodDesc}>
-              Apunta a la tabla nutricional del envase para extraer calorías y macros exactos.
+            <Text style={styles.gridCardTitle}>Voz o texto</Text>
+            <Text style={styles.gridCardDesc}>
+              Dicta o escribe lo que comiste
             </Text>
-          </View>
-          <ChevronRight size={18} color={colors.textMuted} />
-        </TouchableOpacity>
+          </TouchableOpacity>
 
-        {/* 2. Escribir o Dictar por Voz */}
-        <TouchableOpacity
-          style={styles.methodCard}
-          accessibilityRole="button"
-          accessibilityLabel="Registrar con texto o voz"
-          onPress={() => {
-            beginMeal();
-            if (!hasConsent) {
-              setPendingAiAction("voice");
-              return;
-            }
-            setShowTextVoiceModal(true);
-          }}
-          activeOpacity={0.85}
-        >
-          <View style={[styles.iconCircle, { backgroundColor: colors.proteinLight }]}>
-            <Mic size={24} color={colors.protein} />
-          </View>
-          <View style={styles.methodInfo}>
-            <Text style={styles.methodTitle}>Escribir o dictar</Text>
-            <Text style={styles.methodDesc}>
-              Describe tu comida con tus palabras, por escrito o con tu voz.
-            </Text>
-          </View>
-          <ChevronRight size={18} color={colors.textMuted} />
-        </TouchableOpacity>
-
-        {/* 3. Escáner de Código de Barras */}
-        <TouchableOpacity
-          style={styles.methodCard}
-          accessibilityRole="button"
-          accessibilityLabel="Registrar con código de barras"
-          onPress={() => {
-            beginMeal();
-            router.push({
-              pathname: "/meal/barcode",
-              params: { mealType: selectedMealType },
-            });
-          }}
-          activeOpacity={0.85}
-        >
-          <View style={[styles.iconCircle, { backgroundColor: colors.fatLight }]}>
-            <Barcode size={24} color={colors.fat} />
-          </View>
-          <View style={styles.methodInfo}>
-            <Text style={styles.methodTitle}>Escáner de Supermercado / Barras</Text>
-            <Text style={styles.methodDesc}>
-              Evalúa si un producto sirve para tu dieta (azúcar, sellos Ley 20.606, semáforo) o regístralo en tu comida.
-            </Text>
-          </View>
-          <ChevronRight size={18} color={colors.textMuted} />
-        </TouchableOpacity>
-
-        {/* 4. Comparador de 2 Productos */}
-        <TouchableOpacity
-          style={styles.methodCard}
-          accessibilityRole="button"
-          accessibilityLabel="Comparar dos productos de supermercado"
-          onPress={() => {
-            beginMeal();
-            router.push({ pathname: "/meal/barcode", params: { mode: "compare" } });
-          }}
-          activeOpacity={0.85}
-        >
-          <View style={[styles.iconCircle, { backgroundColor: colors.primaryLight }]}>
-            <Scale size={24} color={colors.primaryDark} />
-          </View>
-          <View style={styles.methodInfo}>
-            <View style={styles.titleRow}>
-              <Text style={styles.methodTitle}>Comparar 2 Productos</Text>
-              <View style={styles.featuredBadge}>
-                <Text style={styles.featuredBadgeText}>LEY 20.606</Text>
+          {/* Escanear código de barras */}
+          <TouchableOpacity
+            style={styles.gridCard}
+            accessibilityRole="button"
+            accessibilityLabel="Registrar con código de barras"
+            onPress={() => {
+              beginMeal();
+              router.push({
+                pathname: "/meal/barcode",
+                params: { mealType: selectedMealType },
+              });
+            }}
+            activeOpacity={0.85}
+          >
+            <View style={styles.gridCardTop}>
+              <View
+                style={[styles.gridIcon, { backgroundColor: colors.fatLight }]}
+              >
+                <Barcode size={20} color={colors.fat} />
               </View>
             </View>
-            <Text style={styles.methodDesc}>
-              Pon lado a lado dos productos por sellos negros, proteína por caloría y elige el mejor.
+            <Text style={styles.gridCardTitle}>Código de barras</Text>
+            <Text style={styles.gridCardDesc}>
+              Envases, sellos Ley 20.606 y veredicto
             </Text>
-          </View>
-          <ChevronRight size={18} color={colors.textMuted} />
-        </TouchableOpacity>
+          </TouchableOpacity>
 
-        {/* 5. ¿Qué pido hoy? (Carta / Casino) */}
-        <TouchableOpacity
-          style={styles.methodCard}
-          accessibilityRole="button"
-          accessibilityLabel="Elegir qué pedir en restaurante o casino"
-          onPress={() => {
-            beginMeal();
-            router.push({
-              pathname: "/meal/menu-assistant" as any,
-              params: { suggestedMealType: selectedMealType },
-            });
-          }}
-          activeOpacity={0.85}
-        >
-          <View style={[styles.iconCircle, { backgroundColor: colors.waterLight }]}>
-            <UtensilsCrossed size={24} color={colors.water} />
-          </View>
-          <View style={styles.methodInfo}>
-            <View style={styles.titleRow}>
-              <Text style={styles.methodTitle}>¿Qué pido hoy? (Carta / Casino)</Text>
-              <View style={[styles.featuredBadge, { backgroundColor: colors.water }]}>
-                <Sparkles size={11} color="#FFFFFF" />
-                <Text style={styles.featuredBadgeText}>CON IA</Text>
+          {/* Comidas frecuentes */}
+          <TouchableOpacity
+            style={styles.gridCard}
+            accessibilityRole="button"
+            accessibilityLabel="Registrar comida frecuente"
+            onPress={() => {
+              beginMeal();
+              setShowFavoritesModal(true);
+            }}
+            activeOpacity={0.85}
+          >
+            <View style={styles.gridCardTop}>
+              <View
+                style={[
+                  styles.gridIcon,
+                  { backgroundColor: colors.carbsLight },
+                ]}
+              >
+                <Star size={20} color={colors.carbs} />
               </View>
             </View>
-            <Text style={styles.methodDesc}>
-              Escribe o dicta las opciones del menú y te recomendamos las 2 mejores según tus macros de hoy.
+            <Text style={styles.gridCardTitle}>Frecuentes</Text>
+            <Text style={styles.gridCardDesc}>
+              Tus comidas guardadas en 1 toque
             </Text>
-          </View>
-          <ChevronRight size={18} color={colors.textMuted} />
-        </TouchableOpacity>
+          </TouchableOpacity>
+        </View>
 
-        {/* 6. Comidas Frecuentes */}
-        <TouchableOpacity
-          style={styles.methodCard}
-          accessibilityRole="button"
-          accessibilityLabel="Registrar comida frecuente"
-          onPress={() => {
-            beginMeal();
-            setShowFavoritesModal(true);
-          }}
-          activeOpacity={0.85}
-        >
-          <View style={[styles.iconCircle, { backgroundColor: colors.carbsLight }]}>
-            <Star size={24} color={colors.carbs} />
-          </View>
-          <View style={styles.methodInfo}>
-            <Text style={styles.methodTitle}>Comidas Frecuentes</Text>
-            <Text style={styles.methodDesc}>
-              Registra en 1 toque las combinaciones habituales que ya tienes guardadas en favoritos.
-            </Text>
-          </View>
-          <ChevronRight size={18} color={colors.textMuted} />
-        </TouchableOpacity>
+        {/* Paso 3: Asistentes de decisión y carga manual (jerarquía secundaria clara) */}
+        <Text style={styles.toolsTitle}>Asistentes de compra, menú y manual</Text>
+        <View style={styles.toolsList}>
+          <TouchableOpacity
+            style={styles.toolRow}
+            accessibilityRole="button"
+            accessibilityLabel="Elegir qué pedir en restaurante o casino"
+            onPress={() => {
+              beginMeal();
+              router.push({
+                pathname: "/meal/menu-assistant" as any,
+                params: { suggestedMealType: selectedMealType },
+              });
+            }}
+            activeOpacity={0.8}
+          >
+            <View
+              style={[styles.toolIcon, { backgroundColor: colors.waterLight }]}
+            >
+              <UtensilsCrossed size={18} color={colors.water} />
+            </View>
+            <View style={styles.toolCopy}>
+              <View style={styles.toolTitleRow}>
+                <Text style={styles.toolRowTitle}>¿Qué pido hoy?</Text>
+                <View
+                  style={[styles.miniPill, { backgroundColor: colors.waterLight }]}
+                >
+                  <Text style={[styles.miniPillText, { color: colors.water }]}>
+                    IA
+                  </Text>
+                </View>
+              </View>
+              <Text style={styles.toolRowDesc}>
+                Evalúa la carta de un casino o restaurante según tus macros
+              </Text>
+            </View>
+            <ChevronRight size={17} color={colors.textMuted} />
+          </TouchableOpacity>
 
-        {/* Botón para volver al Inicio */}
+          <View style={styles.toolDivider} />
+
+          <TouchableOpacity
+            style={styles.toolRow}
+            accessibilityRole="button"
+            accessibilityLabel="Comparar dos productos de supermercado"
+            onPress={() => {
+              beginMeal();
+              router.push({
+                pathname: "/meal/barcode",
+                params: { mode: "compare" },
+              });
+            }}
+            activeOpacity={0.8}
+          >
+            <View
+              style={[
+                styles.toolIcon,
+                { backgroundColor: colors.primaryLight },
+              ]}
+            >
+              <Scale size={18} color={colors.primaryDark} />
+            </View>
+            <View style={styles.toolCopy}>
+              <View style={styles.toolTitleRow}>
+                <Text style={styles.toolRowTitle}>Comparar 2 productos</Text>
+                <View
+                  style={[
+                    styles.miniPill,
+                    { backgroundColor: colors.primaryLight },
+                  ]}
+                >
+                  <Text
+                    style={[styles.miniPillText, { color: colors.primaryDark }]}
+                  >
+                    Ley 20.606
+                  </Text>
+                </View>
+              </View>
+              <Text style={styles.toolRowDesc}>
+                Compara sellos negros y proteína lado a lado en el súper
+              </Text>
+            </View>
+            <ChevronRight size={17} color={colors.textMuted} />
+          </TouchableOpacity>
+
+          <View style={styles.toolDivider} />
+
+          <TouchableOpacity
+            style={styles.toolRow}
+            accessibilityRole="button"
+            accessibilityLabel="Ingresar alimento manualmente"
+            onPress={() => {
+              beginMeal();
+              router.push({ pathname: "/meal/review", params: { manual: "1" } });
+            }}
+            activeOpacity={0.8}
+          >
+            <View
+              style={[
+                styles.toolIcon,
+                { backgroundColor: colors.surfaceMuted },
+              ]}
+            >
+              <PencilLine size={18} color={colors.textSecondary} />
+            </View>
+            <View style={styles.toolCopy}>
+              <Text style={styles.toolRowTitle}>Ingreso manual</Text>
+              <Text style={styles.toolRowDesc}>
+                Escribe gramos, calorías y macros directamente
+              </Text>
+            </View>
+            <ChevronRight size={17} color={colors.textMuted} />
+          </TouchableOpacity>
+        </View>
+
         <TouchableOpacity
           style={styles.backHomeBtn}
           accessibilityRole="button"
-          onPress={() => router.replace({ pathname: "/(tabs)", params: { date: dateKey } })}
+          onPress={() =>
+            router.replace({ pathname: "/(tabs)", params: { date: dateKey } })
+          }
           activeOpacity={0.8}
         >
           <ArrowLeft size={16} color={colors.textSecondary} />
@@ -451,11 +575,6 @@ export default function RecordScreen() {
               pathname: "/meal/camera",
               params: { suggestedMealType: selectedMealType },
             });
-          } else if (action === "nutrition_label") {
-            router.push({
-              pathname: "/meal/camera",
-              params: { suggestedMealType: selectedMealType, mode: "nutrition_label" },
-            });
           } else if (action === "voice") {
             setShowTextVoiceModal(true);
           }
@@ -463,7 +582,6 @@ export default function RecordScreen() {
       />
 
       <Suspense fallback={null}>
-        {/* Modal de Texto / Voz */}
         {showTextVoiceModal && (
           <TextVoiceModal
             visible={showTextVoiceModal}
@@ -480,8 +598,6 @@ export default function RecordScreen() {
             }}
           />
         )}
-
-        {/* Modal de Comidas Frecuentes */}
         {showFavoritesModal && (
           <FavoritesModal
             visible={showFavoritesModal}
@@ -502,103 +618,37 @@ const styles = StyleSheet.create({
   content: {
     ...layout.narrowPage,
   },
-  section: {
-    marginBottom: 20,
-    marginTop: 4,
-  },
-  dateBanner: { flexDirection: "row", alignItems: "center", gap: 8, padding: 12, borderRadius: 14, backgroundColor: colors.primaryLight, marginBottom: 24 },
-  dateText: { flex: 1, color: colors.primaryDark, fontSize: 12, fontWeight: "600" },
-  todayButton: { minHeight: 44, justifyContent: "center", paddingHorizontal: 6 },
-  todayText: { color: colors.primary, fontWeight: "700", fontSize: 12 },
-  habitualBanner: {
+  dateBanner: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 12,
-    backgroundColor: colors.carbsLight,
-    borderWidth: 1.5,
-    borderColor: colors.cardBorder,
-    borderRadius: 18,
-    padding: 14,
+    gap: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderRadius: 14,
+    backgroundColor: colors.primaryLight,
     marginBottom: 18,
   },
-  habitualIconWrap: {
-    width: 40,
-    height: 40,
-    borderRadius: 12,
-    backgroundColor: colors.warningLight,
-    alignItems: "center",
+  dateText: {
+    flex: 1,
+    color: colors.primaryDark,
+    fontSize: 12,
+    fontWeight: "600",
+  },
+  todayButton: {
+    minHeight: 36,
     justifyContent: "center",
+    paddingHorizontal: 6,
   },
-  habitualOverline: {
-    fontSize: 9.5,
-    fontWeight: "800",
-    color: colors.carbs,
-    letterSpacing: 0.8,
-    marginBottom: 2,
+  todayText: { color: colors.primary, fontWeight: "700", fontSize: 12 },
+  section: {
+    marginBottom: 18,
   },
-  habitualTitle: {
-    fontSize: 14,
-    fontWeight: "800",
-    color: colors.text,
-  },
-  habitualMeta: {
-    fontSize: 11.5,
-    color: colors.textSecondary,
-    marginTop: 2,
-  },
-  yesterdayBanner: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    backgroundColor: colors.waterLight,
-    borderWidth: 1.5,
-    borderColor: colors.waterTrack,
-    borderRadius: 18,
-    padding: 14,
-    marginBottom: 14,
-  },
-  yesterdayIconWrap: {
-    width: 40,
-    height: 40,
-    borderRadius: 12,
-    backgroundColor: colors.waterTrack,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  yesterdayOverline: {
-    fontSize: 9.5,
-    fontWeight: "800",
-    color: colors.water,
-    letterSpacing: 0.8,
-    marginBottom: 2,
-  },
-  yesterdayTitle: {
-    fontSize: 14,
-    fontWeight: "800",
-    color: colors.text,
-  },
-  yesterdayMeta: {
-    fontSize: 11.5,
-    color: colors.textSecondary,
-    marginTop: 2,
-  },
-  mealCheck: { position: "absolute", top: 5, right: 5, backgroundColor: colors.primary, width: 16, height: 16, borderRadius: 8, alignItems: "center", justifyContent: "center" },
-  searchCard: { backgroundColor: colors.forest, padding: 22, borderRadius: 24, marginBottom: 12 },
-  searchTop: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 18 },
-  searchIcon: { width: 44, height: 44, borderRadius: 14, backgroundColor: "#275747", alignItems: "center", justifyContent: "center" },
-  catalogBadge: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 10, backgroundColor: "#275747" },
-  catalogBadgeText: { color: colors.mint, fontSize: 9, fontWeight: "700", letterSpacing: 1 },
-  searchTitle: { fontSize: 23, fontWeight: "800", color: "white", letterSpacing: -0.5 },
-  searchDescription: { fontSize: 13, lineHeight: 20, color: "#CEE1D6", marginTop: 8, marginBottom: 18 },
-  searchField: { minHeight: 52, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.cardBorder, borderRadius: 14, paddingHorizontal: 14, flexDirection: "row", alignItems: "center", gap: 10 },
-  searchPlaceholder: { flex: 1, color: colors.textSecondary, fontSize: 13 },
-  manualCard: { flexDirection: "row", alignItems: "center", gap: 12, borderWidth: 1, borderColor: colors.cardBorder, backgroundColor: colors.card, padding: 16, borderRadius: 18, marginBottom: 24 },
-  otherMethodsTitle: { fontSize: 13, color: colors.textSecondary, fontWeight: "600", marginBottom: 12 },
   sectionTitle: {
-    fontSize: 15,
-    fontWeight: "700",
+    fontSize: 14,
+    fontWeight: "800",
     color: colors.text,
-    marginBottom: 12,
+    marginBottom: 10,
+    letterSpacing: -0.2,
   },
   mealTypesRow: {
     flexDirection: "row",
@@ -607,22 +657,20 @@ const styles = StyleSheet.create({
   mealTypeChip: {
     flex: 1,
     minWidth: 0,
-    minHeight: 64,
+    minHeight: 60,
     backgroundColor: colors.card,
     borderRadius: 14,
     paddingVertical: 10,
+    paddingHorizontal: 4,
     alignItems: "center",
     justifyContent: "center",
+    gap: 5,
     borderWidth: 1.5,
     borderColor: colors.cardBorder,
   },
   mealTypeChipActive: {
     backgroundColor: colors.primaryLight,
     borderColor: colors.primary,
-  },
-  mealTypeEmoji: {
-    fontSize: 18,
-    marginBottom: 2,
   },
   mealTypeLabel: {
     fontSize: 11,
@@ -632,71 +680,238 @@ const styles = StyleSheet.create({
   mealTypeLabelActive: {
     color: colors.primaryDark,
   },
-  methodCard: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: colors.card,
-    borderRadius: 18,
-    padding: 16,
-    borderWidth: 1,
-    borderColor: colors.cardBorder,
-    marginBottom: 12,
-  },
-  methodCardFeatured: {
-    borderColor: colors.primary,
-    backgroundColor: colors.primaryGhost,
-    borderWidth: 2,
-  },
-  iconCircle: {
-    width: 48,
-    height: 48,
-    borderRadius: 16,
+  mealCheck: {
+    position: "absolute",
+    top: 5,
+    right: 5,
+    backgroundColor: colors.primary,
+    width: 15,
+    height: 15,
+    borderRadius: 8,
     alignItems: "center",
     justifyContent: "center",
-    marginRight: 14,
   },
-  methodInfo: {
-    flex: 1,
-    paddingRight: 6,
-  },
-  titleRow: {
+  quickRepeatBanner: {
     flexDirection: "row",
-    flexWrap: "wrap",
     alignItems: "center",
-    gap: 8,
-    marginBottom: 4,
+    gap: 12,
+    backgroundColor: colors.waterLight,
+    borderWidth: 1,
+    borderColor: colors.waterTrack,
+    borderRadius: 16,
+    padding: 13,
+    marginBottom: 18,
   },
-  methodTitle: {
-    fontSize: 15,
-    fontWeight: "700",
-    color: colors.text,
+  repeatIconWrap: {
+    width: 36,
+    height: 36,
+    borderRadius: 11,
+    backgroundColor: colors.waterTrack,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  repeatOverline: {
+    fontSize: 9.5,
+    fontWeight: "800",
+    color: colors.water,
+    letterSpacing: 0.7,
     marginBottom: 2,
   },
-  featuredBadge: {
+  repeatTitle: {
+    fontSize: 13.5,
+    fontWeight: "800",
+    color: colors.text,
+  },
+  repeatMeta: {
+    fontSize: 11.5,
+    color: colors.textSecondary,
+    marginTop: 1,
+  },
+  searchCard: {
+    backgroundColor: colors.forest,
+    padding: 16,
+    borderRadius: 20,
+    marginBottom: 12,
+  },
+  searchTop: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "flex-start",
+    gap: 10,
+    marginBottom: 12,
+  },
+  searchTitleWrap: {
+    flex: 1,
+  },
+  searchTitle: {
+    fontSize: 18,
+    fontWeight: "800",
+    color: "#FFFFFF",
+    letterSpacing: -0.4,
+  },
+  searchDescription: {
+    fontSize: 12,
+    lineHeight: 17,
+    color: "#CEE1D6",
+    marginTop: 2,
+  },
+  catalogBadge: {
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+    borderRadius: 9,
+    backgroundColor: "#275747",
+  },
+  catalogBadgeText: {
+    color: colors.mint,
+    fontSize: 9,
+    fontWeight: "700",
+    letterSpacing: 0.9,
+  },
+  searchField: {
+    minHeight: 48,
+    backgroundColor: colors.card,
+    borderWidth: 1,
+    borderColor: colors.cardBorder,
+    borderRadius: 13,
+    paddingHorizontal: 13,
     flexDirection: "row",
     alignItems: "center",
-    gap: 4,
+    gap: 10,
+  },
+  searchPlaceholder: {
+    flex: 1,
+    color: colors.textSecondary,
+    fontSize: 13,
+  },
+  grid2x2: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 10,
+    marginBottom: 22,
+  },
+  gridCard: {
+    flexGrow: 1,
+    flexBasis: "47%",
+    minWidth: 0,
+    backgroundColor: colors.card,
+    borderRadius: 18,
+    padding: 15,
+    borderWidth: 1,
+    borderColor: colors.cardBorder,
+    ...shadows.sm,
+  },
+  gridCardPrimary: {
+    borderColor: colors.primary,
+    backgroundColor: colors.primaryGhost,
+    borderWidth: 1.5,
+  },
+  gridCardTop: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginBottom: 12,
+  },
+  gridIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 13,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  aiPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 3,
     backgroundColor: colors.primary,
-    paddingVertical: 2,
-    paddingHorizontal: 6,
+    paddingHorizontal: 7,
+    paddingVertical: 3,
     borderRadius: 8,
   },
-  featuredBadgeText: {
+  aiPillText: {
     color: "#FFFFFF",
-    fontSize: 9,
+    fontSize: 9.5,
     fontWeight: "800",
   },
-  methodDesc: {
-    fontSize: 12,
-    color: colors.textSecondary,
+  gridCardTitle: {
+    fontSize: 14.5,
+    fontWeight: "800",
+    color: colors.text,
+    letterSpacing: -0.2,
+    marginBottom: 3,
+  },
+  gridCardDesc: {
+    fontSize: 11.5,
     lineHeight: 16,
+    color: colors.textSecondary,
+  },
+  toolsTitle: {
+    fontSize: 12,
+    fontWeight: "700",
+    color: colors.textSecondary,
+    textTransform: "uppercase",
+    letterSpacing: 0.7,
+    marginBottom: 10,
+  },
+  toolsList: {
+    backgroundColor: colors.card,
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: colors.cardBorder,
+    overflow: "hidden",
+  },
+  toolRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    padding: 14,
+  },
+  toolIcon: {
+    width: 38,
+    height: 38,
+    borderRadius: 12,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  toolCopy: {
+    flex: 1,
+    minWidth: 0,
+  },
+  toolTitleRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    marginBottom: 2,
+  },
+  toolRowTitle: {
+    fontSize: 14,
+    fontWeight: "700",
+    color: colors.text,
+  },
+  toolRowDesc: {
+    fontSize: 11.5,
+    lineHeight: 16,
+    color: colors.textSecondary,
+  },
+  miniPill: {
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 6,
+  },
+  miniPillText: {
+    fontSize: 9.5,
+    fontWeight: "800",
+  },
+  toolDivider: {
+    height: 1,
+    backgroundColor: colors.cardBorder,
+    marginHorizontal: 14,
   },
   backHomeBtn: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
     gap: 8,
-    marginTop: 16,
+    marginTop: 14,
     paddingVertical: 12,
   },
   backHomeText: {
