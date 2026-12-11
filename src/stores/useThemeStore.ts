@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { Appearance, Platform } from "react-native";
-import { lightPalette, darkPalette } from "@/constants/colors";
+import { lightPalette, darkPalette, getThemePalette, ThemePalette } from "@/constants/colors";
 
 export type ThemeMode = "light" | "dark" | "system";
 
@@ -192,6 +192,15 @@ export const useThemeStore = create<ThemeState>((set, get) => ({
     get().setMode(nextMode);
   },
 }));
+
+/**
+ * Devuelve la paleta hex activa de forma reactiva (útil para builds nativos iOS/Android
+ * y gráficos SVG donde CSS custom properties no aplican).
+ */
+export function useThemeColors(): ThemePalette {
+  const isDark = useThemeStore((state) => state.isDark);
+  return getThemePalette(isDark);
+}
 
 // Auto-hidratar y escuchar cambios de preferencia del sistema en navegador
 if (

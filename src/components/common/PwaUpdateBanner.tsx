@@ -130,7 +130,7 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     paddingHorizontal: 12,
     borderWidth: 1.5,
-    borderColor: "#A7F3D0",
+    borderColor: colors.mint,
     ...shadows.card,
     gap: 10,
   },

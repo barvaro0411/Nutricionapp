@@ -23,11 +23,11 @@ import { colors, layout, shadows } from "@/constants/colors";
 import { PageBackHeader } from "@/components/common/AppUI";
 import { AiConsentModal } from "@/components/common/AiConsentModal";
 import { CoachMessageContent } from "@/components/coach/CoachMessageContent";
+import { useActivitySync } from "@/hooks/useActivitySync";
 import { useAiConsent } from "@/hooks/useAiConsent";
 import { useCoachChat } from "@/hooks/useCoachChat";
 import { useDailyNutrition } from "@/hooks/useDailyNutrition";
-import { saveMealToDatabase } from "@/services/mealService";
-import { supabase } from "@/services/supabase";
+import { deleteSavedMeal, saveMealToDatabase } from "@/services/mealService";
 import { useAuthStore } from "@/stores/useAuthStore";
 import { MealType } from "@/types/meal";
 import { CoachActionData } from "@/utils/coachActions";
@@ -54,7 +54,8 @@ export default function MenuAssistantScreen() {
   }>();
   const user = useAuthStore((s) => s.user);
 
-  const { data: dailyNutrition } = useDailyNutrition();
+  const { data: dailyNutrition, isLoading: isLoadingNutrition } = useDailyNutrition();
+  const { burnedCalories } = useActivitySync();
   const { hasConsent, setConsent, isUpdating } = useAiConsent();
   const { sendMessage, isSending } = useCoachChat();
 
@@ -83,12 +84,12 @@ export default function MenuAssistantScreen() {
     const goalFat = dailyNutrition?.goal.fat_g ?? 60;
 
     return {
-      calories: Math.max(0, goalCal - (dailyNutrition?.consumed.calories || 0)),
+      calories: Math.max(0, goalCal + burnedCalories - (dailyNutrition?.consumed.calories || 0)),
       protein: Math.max(0, goalProt - (dailyNutrition?.consumed.protein || 0)),
       carbs: Math.max(0, goalCarbs - (dailyNutrition?.consumed.carbs || 0)),
       fat: Math.max(0, goalFat - (dailyNutrition?.consumed.fat || 0)),
     };
-  }, [dailyNutrition]);
+  }, [dailyNutrition, burnedCalories]);
 
   const activeVenue = MENU_VENUES.find((v) => v.id === venue) || MENU_VENUES[0];
 
@@ -122,7 +123,7 @@ export default function MenuAssistantScreen() {
     });
 
     try {
-      const res: any = await sendMessage(prompt);
+      const res: any = await sendMessage(prompt, { ephemeral: true });
       const reply = res?.reply;
       if (typeof reply === "string" && reply.trim()) {
         setReplyText(reply.trim());
@@ -231,10 +232,10 @@ export default function MenuAssistantScreen() {
   };
 
   const handleActionUndo = async (action: CoachActionData) => {
-    if (action.type !== "meal" || !action.mealId) return;
+    if (action.type !== "meal" || !action.mealId || !user) return;
     setActionOverride({ ...action, status: "executing" });
     try {
-      await supabase.from("meals").delete().eq("id", action.mealId);
+      await deleteSavedMeal({ userId: user.id, mealId: action.mealId });
       await queryClient.invalidateQueries({ queryKey: ["dailyNutrition"] });
       await queryClient.invalidateQueries({ queryKey: ["recentMeals"] });
       setActionOverride({ ...action, status: "undone" });
@@ -282,8 +283,9 @@ export default function MenuAssistantScreen() {
             <View style={{ flex: 1 }}>
               <Text style={styles.budgetOverline}>TU PRESUPUESTO RESTANTE HOY</Text>
               <Text style={styles.budgetHeadline}>
-                {Math.round(remaining.calories).toLocaleString("es-CL")} kcal ·{" "}
-                {Math.round(remaining.protein)} g proteína disponibles
+                {isLoadingNutrition && !dailyNutrition
+                  ? "Calculando tus metas disponibles..."
+                  : `${Math.round(remaining.calories).toLocaleString("es-CL")} kcal · ${Math.round(remaining.protein)} g proteína disponibles`}
               </Text>
             </View>
           </View>
@@ -403,9 +405,12 @@ export default function MenuAssistantScreen() {
         />
 
         <TouchableOpacity
-          style={[styles.analyzeBtn, isSending && { opacity: 0.7 }]}
+          style={[
+            styles.analyzeBtn,
+            (isSending || (isLoadingNutrition && !dailyNutrition)) && { opacity: 0.7 },
+          ]}
           onPress={() => void runAnalysis()}
-          disabled={isSending}
+          disabled={isSending || (isLoadingNutrition && !dailyNutrition)}
           activeOpacity={0.85}
         >
           {isSending ? (

@@ -8,13 +8,15 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
-import { Check, RotateCcw, Sparkles, X } from "lucide-react-native";
+import { Check, Info, RotateCcw, Sparkles, X } from "lucide-react-native";
 import { useQueryClient } from "@tanstack/react-query";
 import { colors, shadows } from "@/constants/colors";
+import { usePersonalPlan, useSavePersonalPlan } from "@/hooks/usePersonalPlan";
 import { supabase } from "@/services/supabase";
 import { GoalsSchema } from "@/types/profile";
 import { showAlert, showToast } from "@/utils/alerts";
-import { parseDecimal } from "@/utils/dates";
+import { getWeekday, parseDecimal } from "@/utils/dates";
+import { resolveDayPlanTargets } from "@/utils/personalPlan";
 
 interface CustomGoalsModalProps {
   visible: boolean;
@@ -41,11 +43,25 @@ export function CustomGoalsModal({
   onClose,
 }: CustomGoalsModalProps) {
   const queryClient = useQueryClient();
+  const { data: personalPlan } = usePersonalPlan();
+  const savePersonalPlanMutation = useSavePersonalPlan();
   const [calories, setCalories] = useState(String(Math.round(initialCalories)));
   const [protein, setProtein] = useState(String(Math.round(initialProtein)));
   const [carbs, setCarbs] = useState(String(Math.round(initialCarbs)));
   const [fat, setFat] = useState(String(Math.round(initialFat)));
+  const [syncMasterPlan, setSyncMasterPlan] = useState(true);
   const [saving, setSaving] = useState(false);
+
+  const todayPlanTarget = useMemo(
+    () =>
+      resolveDayPlanTargets(personalPlan, getWeekday(new Date()), {
+        calories: initialCalories,
+        proteinG: initialProtein,
+        carbsG: initialCarbs,
+        fatG: initialFat,
+      }),
+    [personalPlan, initialCalories, initialProtein, initialCarbs, initialFat]
+  );
 
   useEffect(() => {
     if (visible) {
@@ -53,6 +69,7 @@ export function CustomGoalsModal({
       setProtein(String(Math.round(initialProtein)));
       setCarbs(String(Math.round(initialCarbs)));
       setFat(String(Math.round(initialFat)));
+      setSyncMasterPlan(true);
     }
   }, [visible, initialCalories, initialProtein, initialCarbs, initialFat]);
 
@@ -89,26 +106,48 @@ export function CustomGoalsModal({
 
     setSaving(true);
     try {
-      const { error } = await supabase.rpc("set_nutrition_goals", {
-        p_calories: parsed.data.calories,
-        p_protein_g: parsed.data.proteinG,
-        p_carbs_g: parsed.data.carbsG,
-        p_fat_g: parsed.data.fatG,
-      });
+      if (personalPlan && syncMasterPlan) {
+        await savePersonalPlanMutation.mutateAsync({
+          plan: {
+            ...personalPlan,
+            dailyGoals: {
+              ...personalPlan.dailyGoals,
+              standard: {
+                ...personalPlan.dailyGoals.standard,
+                calories: parsed.data.calories,
+                proteinG: parsed.data.proteinG,
+                carbsG: parsed.data.carbsG,
+                fatG: parsed.data.fatG,
+              },
+            },
+          },
+          syncGoals: true,
+        });
+      } else {
+        const { error } = await supabase.rpc("set_nutrition_goals", {
+          p_calories: parsed.data.calories,
+          p_protein_g: parsed.data.proteinG,
+          p_carbs_g: parsed.data.carbsG,
+          p_fat_g: parsed.data.fatG,
+        });
 
-      if (error) {
-        throw new Error(error.message || "No se pudieron guardar tus metas.");
+        if (error) {
+          throw new Error(error.message || "No se pudieron guardar tus metas.");
+        }
       }
 
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["dailyNutrition"] }),
         queryClient.invalidateQueries({ queryKey: ["weeklyStats"] }),
+        queryClient.invalidateQueries({ queryKey: ["personalPlan"] }),
       ]);
 
       showToast({
         type: "success",
         title: "Metas actualizadas",
-        message: `${parsed.data.calories} kcal · ${parsed.data.proteinG}g P · ${parsed.data.carbsG}g C · ${parsed.data.fatG}g G`,
+        message: todayPlanTarget.isMatchDay
+          ? `Días estándar: ${parsed.data.calories} kcal. Hoy sigue activo tu día de carga (${todayPlanTarget.calories} kcal).`
+          : `${parsed.data.calories} kcal · ${parsed.data.proteinG}g P · ${parsed.data.carbsG}g C · ${parsed.data.fatG}g G`,
       });
       onClose();
     } catch (err: any) {
@@ -214,6 +253,32 @@ export function CustomGoalsModal({
               <Text style={styles.syncCalText}>Usar {atwaterCalories}</Text>
             </TouchableOpacity>
           </View>
+
+          {personalPlan && todayPlanTarget.isMatchDay && (
+            <View style={styles.matchDayNotice}>
+              <Info size={15} color={colors.warning} />
+              <Text style={styles.matchDayNoticeText}>
+                Hoy es día de carga en tu Plan Maestro ({todayPlanTarget.calories} kcal). Estas metas aplicarán a tus días estándar; para cambiar el día de carga edítalo desde Plan Maestro.
+              </Text>
+            </View>
+          )}
+
+          {personalPlan && (
+            <TouchableOpacity
+              style={styles.syncPlanRow}
+              onPress={() => setSyncMasterPlan((prev) => !prev)}
+              accessibilityRole="checkbox"
+              accessibilityState={{ checked: syncMasterPlan }}
+              activeOpacity={0.8}
+            >
+              <View style={[styles.syncCheckbox, syncMasterPlan && styles.syncCheckboxChecked]}>
+                {syncMasterPlan && <Check size={12} color="#FFFFFF" strokeWidth={3} />}
+              </View>
+              <Text style={styles.syncPlanText}>
+                Actualizar también las metas estándar de mi Plan Maestro
+              </Text>
+            </TouchableOpacity>
+          )}
 
           {autoSuggested && (
             <TouchableOpacity
@@ -353,6 +418,51 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: "800",
     color: colors.primaryDark,
+  },
+  matchDayNotice: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 8,
+    backgroundColor: colors.warningLight,
+    borderWidth: 1,
+    borderColor: colors.warning,
+    borderRadius: 13,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    marginBottom: 10,
+  },
+  matchDayNoticeText: {
+    flex: 1,
+    fontSize: 12,
+    lineHeight: 17,
+    color: colors.text,
+  },
+  syncPlanRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    paddingVertical: 6,
+    marginBottom: 10,
+  },
+  syncCheckbox: {
+    width: 20,
+    height: 20,
+    borderRadius: 6,
+    borderWidth: 1.5,
+    borderColor: colors.cardBorderHover,
+    backgroundColor: colors.background,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  syncCheckboxChecked: {
+    backgroundColor: colors.primary,
+    borderColor: colors.primary,
+  },
+  syncPlanText: {
+    flex: 1,
+    fontSize: 12,
+    fontWeight: "600",
+    color: colors.textSecondary,
   },
   autoBtn: {
     minHeight: 42,

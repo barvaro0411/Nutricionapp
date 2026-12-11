@@ -675,7 +675,7 @@ const styles = StyleSheet.create({
     color: colors.textSecondary,
   },
   dayModeTextMatch: {
-    color: "#92400E",
+    color: colors.warning,
   },
   title: {
     fontSize: 20,
@@ -823,7 +823,7 @@ const styles = StyleSheet.create({
   },
   matchCardActiveHighlight: {
     borderWidth: 2,
-    borderColor: "#D97706",
+    borderColor: colors.warning,
   },
   cyclingHeader: {
     flexDirection: "row",

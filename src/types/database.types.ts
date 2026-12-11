@@ -735,6 +735,23 @@ export interface Database {
         };
         Relationships: [];
       };
+      weekly_meal_plans: {
+        Row: {
+          user_id: string;
+          plan: Json;
+          updated_at: string;
+        };
+        Insert: {
+          user_id: string;
+          plan?: Json;
+          updated_at?: string;
+        };
+        Update: {
+          plan?: Json;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
     };
     Views: {
       v_daily_totals: {
@@ -756,6 +773,24 @@ export interface Database {
       save_meal: {
         Args: { p_meal_type: string; p_items: Json; p_image_path?: string | null; p_notes?: string | null; p_logged_at?: string; p_client_request_id?: string };
         Returns: Json;
+      };
+      update_meal: {
+        Args: {
+          p_id: string;
+          p_meal_type: string;
+          p_items: Json;
+          p_notes?: string | null;
+          p_expected_updated_at?: string | null;
+          p_logged_at?: string | null;
+        };
+        Returns: Json;
+      };
+      delete_meal: {
+        Args: {
+          p_id: string;
+          p_expected_updated_at?: string | null;
+        };
+        Returns: string | null;
       };
       set_nutrition_goals: {
         Args: { p_calories: number; p_protein_g: number; p_carbs_g: number; p_fat_g: number };

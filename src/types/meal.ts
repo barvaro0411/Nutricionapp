@@ -71,6 +71,7 @@ export interface MealWithItems {
   user_id: string;
   meal_type: MealType;
   logged_at: string;
+  updated_at?: string;
   image_path: string | null;
   total_calories: number;
   total_protein: number;

@@ -22,25 +22,7 @@ import {
   useWindowDimensions,
 } from "react-native";
 import { useRouter, useLocalSearchParams } from "expo-router";
-import {
-  ChevronLeft,
-  ChevronRight,
-  CalendarDays,
-  ChevronDown,
-  ChevronUp,
-  Sparkles,
-  ChefHat,
-  Camera,
-  Mic,
-  Barcode,
-  Star,
-  Target,
-  HelpCircle,
-  Plus,
-  ArrowUpRight,
-  Moon,
-  Sun,
-} from "lucide-react-native";
+import { ArrowUpRight } from "lucide-react-native";
 import { useThemeStore } from "@/stores/useThemeStore";
 import { useDailyNutrition } from "@/hooks/useDailyNutrition";
 import { useWaterTracker } from "@/hooks/useWaterTracker";
@@ -49,16 +31,19 @@ import { useActivitySync } from "@/hooks/useActivitySync";
 import { useAdaptiveReminders } from "@/hooks/useAdaptiveReminders";
 import { saveMealToDatabase } from "@/services/mealService";
 import { DailySummary } from "@/components/dashboard/DailySummary";
-import { DayStrip } from "@/components/dashboard/DayStrip";
+import { DashboardHeader } from "@/components/dashboard/DashboardHeader";
+import {
+  DashboardAssistantBanners,
+  DashboardQuickActions,
+} from "@/components/dashboard/DashboardQuickActions";
 import { MealCard } from "@/components/dashboard/MealCard";
 import { WaterCard } from "@/components/dashboard/WaterCard";
-import { StreakBadge } from "@/components/dashboard/StreakBadge";
 import { SmartCoachCard } from "@/components/dashboard/SmartCoachCard";
 import { MasterPlanCard } from "@/components/dashboard/MasterPlanCard";
 import { OfflineBanner } from "@/components/common/OfflineBanner";
 import { useAuthStore } from "@/stores/useAuthStore";
 import { StateCard } from "@/components/common/AppUI";
-import { colors, shadows, layout } from "@/constants/colors";
+import { colors, layout } from "@/constants/colors";
 
 const ActivityModal = lazy(() =>
   import("@/components/dashboard/ActivityModal").then((m) => ({ default: m.ActivityModal }))
@@ -292,112 +277,23 @@ export default function DashboardScreen() {
           />
         }
       >
-        {/* Encabezado con Saludo, Guía y Racha */}
-        <View style={styles.topHeader}>
-          <View style={styles.greetingWrap}>
-            <Text style={styles.greetingEyebrow}>TU DIARIO PERSONAL</Text>
-            <Text accessibilityRole="header" style={styles.greetingTitle}>
-              {profile?.full_name
-                ? `Hola, ${profile.full_name.split(" ")[0]}`
-                : "Tu espacio de bienestar"}
-            </Text>
-            <Text style={styles.greetingSubtitle}>
-              Un día a la vez, a tu ritmo.
-            </Text>
-            {personalPlan && (
-              <TouchableOpacity
-                onPress={() => setShowMasterPlanModal(true)}
-                activeOpacity={0.7}
-                style={styles.headerPlanPill}
-                accessibilityRole="button"
-                accessibilityLabel={`Plan Maestro activo: ${personalPlan.user.objectiveTitle}`}
-              >
-                <View style={styles.headerPlanDot} />
-                <Target size={13} color={colors.primaryDark} />
-                <Text style={styles.headerPlanPillText} numberOfLines={1}>
-                  {personalPlan.user.objectiveTitle}
-                </Text>
-                <ChevronRight size={13} color={colors.primaryDark} />
-              </TouchableOpacity>
-            )}
-          </View>
-          <View style={styles.headerRightActions}>
-            <TouchableOpacity
-              style={styles.helpGuideBtn}
-              onPress={toggleDark}
-              activeOpacity={0.8}
-              accessibilityLabel={
-                isDark ? "Cambiar a modo claro" : "Cambiar a modo oscuro"
-              }
-              accessibilityRole="button"
-            >
-              {isDark ? (
-                <Sun size={18} color={colors.primary} />
-              ) : (
-                <Moon size={18} color={colors.primary} />
-              )}
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={styles.helpGuideBtn}
-              onPress={() => setShowGuideModal(true)}
-              activeOpacity={0.8}
-              accessibilityLabel="¿Cómo funciona la app?"
-              accessibilityRole="button"
-            >
-              <HelpCircle size={18} color={colors.primary} />
-            </TouchableOpacity>
-            <StreakBadge onPress={() => setShowStreakModal(true)} />
-          </View>
-        </View>
-
-        {/* Navegador de Fecha */}
-        <View style={styles.dateSelector}>
-          <View style={styles.dateRow}>
-            <TouchableOpacity
-              accessibilityRole="button"
-              accessibilityLabel="Día anterior"
-              style={styles.dateArrow}
-              onPress={() => changeDay(-1)}
-            >
-              <ChevronLeft size={18} color={colors.text} />
-            </TouchableOpacity>
-            <View style={styles.dateCenter}>
-              <TouchableOpacity accessibilityRole="button" accessibilityLabel="Elegir fecha del diario"
-                accessibilityState={{ expanded: showDays }} aria-expanded={showDays}
-                onPress={() => setShowDays((value) => !value)} style={styles.datePickerButton}>
-                <CalendarDays size={16} color={colors.primary} />
-                <View style={styles.dateCopy}>
-                  <Text style={styles.dateTitle}>
-                    {isToday ? `Hoy, ${selectedDate.toLocaleDateString("es-CL", { timeZone: APP_TIME_ZONE, day: "numeric", month: "short" })}` : formattedDate}
-                  </Text>
-                </View>
-                {showDays ? <ChevronUp size={15} color={colors.textSecondary} /> : <ChevronDown size={15} color={colors.textSecondary} />}
-              </TouchableOpacity>
-              {!isToday && (
-                <TouchableOpacity
-                  accessibilityRole="button"
-                  accessibilityLabel="Volver a hoy"
-                  onPress={() => setSelectedDate(new Date())}
-                >
-                  <Text style={styles.todayLink}>Volver a hoy</Text>
-                </TouchableOpacity>
-              )}
-            </View>
-            <TouchableOpacity
-              accessibilityRole="button"
-              accessibilityLabel="Día siguiente"
-              style={[styles.dateArrow, isToday && styles.dateArrowDisabled]}
-              onPress={() => !isToday && changeDay(1)}
-              disabled={isToday}
-            >
-              <ChevronRight
-                size={18}
-                color={isToday ? colors.textMuted : colors.text}
-              />
-            </TouchableOpacity>
-          </View>
-          {showDays && <DayStrip date={selectedDate} onSelect={setSelectedDate} />}
-        </View>
+        <DashboardHeader
+          firstName={profile?.full_name ? profile.full_name.split(" ")[0] : null}
+          planObjectiveTitle={personalPlan?.user.objectiveTitle ?? null}
+          isDark={isDark}
+          selectedDate={selectedDate}
+          formattedDate={formattedDate}
+          isToday={isToday}
+          showDays={showDays}
+          onToggleDark={toggleDark}
+          onOpenGuide={() => setShowGuideModal(true)}
+          onOpenStreak={() => setShowStreakModal(true)}
+          onOpenMasterPlan={() => setShowMasterPlanModal(true)}
+          onChangeDay={changeDay}
+          onToggleShowDays={() => setShowDays((value) => !value)}
+          onSelectDate={setSelectedDate}
+          onResetToday={() => setSelectedDate(new Date())}
+        />
 
         {isLoading ? (
           <View style={styles.loaderContainer}>
@@ -502,115 +398,28 @@ export default function DashboardScreen() {
               )}
             </View>
 
-            <TouchableOpacity
-              accessibilityRole="button"
-              accessibilityLabel="Añadir comida a este día"
-              activeOpacity={0.85}
-              onPress={() => {
+            <DashboardQuickActions
+              onAddMeal={() => {
                 beginMeal();
                 router.push("/(tabs)/record");
               }}
-              style={styles.addMealAction}
-            >
-              <View style={styles.addMealIcon}>
-                <Plus size={20} color={colors.primary} />
-              </View>
-              <View style={styles.addMealCopy}>
-                <Text style={styles.addMealTitle}>Añadir comida</Text>
-                <Text style={styles.addMealDescription}>
-                  Busca alimentos, usa la cámara IA o dicta con tu voz
-                </Text>
-              </View>
-              <View style={styles.addMealArrowWrap}>
-                <ArrowUpRight size={18} color={colors.primary} />
-              </View>
-            </TouchableOpacity>
-            {/* Barra de atajos de registro rápido */}
-            <View style={styles.quickActionsBar}>
-              <TouchableOpacity
-                style={styles.quickActionBtn}
-                accessibilityRole="button"
-                accessibilityLabel="Registrar con foto"
-                onPress={() => {
-                  beginMeal();
-                  router.push("/meal/camera");
-                }}
-                activeOpacity={0.8}
-              >
-                <View
-                  style={[
-                    styles.quickActionIconWrap,
-                    { backgroundColor: colors.primaryLight },
-                  ]}
-                >
-                  <Camera size={18} color={colors.primary} />
-                </View>
-                <Text style={styles.quickActionText}>Foto IA</Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                style={styles.quickActionBtn}
-                accessibilityRole="button"
-                accessibilityLabel="Registrar con texto o voz"
-                onPress={() => {
-                  beginMeal();
-                  setShowTextVoiceModal(true);
-                }}
-                activeOpacity={0.8}
-              >
-                <View
-                  style={[
-                    styles.quickActionIconWrap,
-                    { backgroundColor: colors.proteinLight },
-                  ]}
-                >
-                  <Mic size={18} color={colors.protein} />
-                </View>
-                <Text style={styles.quickActionText}>Texto/Voz</Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                style={styles.quickActionBtn}
-                accessibilityRole="button"
-                accessibilityLabel="Registrar con código de barras"
-                onPress={() => {
-                  beginMeal();
-                  router.push("/meal/barcode");
-                }}
-                activeOpacity={0.8}
-              >
-                <View
-                  style={[
-                    styles.quickActionIconWrap,
-                    { backgroundColor: colors.fatLight },
-                  ]}
-                >
-                  <Barcode size={18} color={colors.fat} />
-                </View>
-                <Text style={styles.quickActionText}>Código</Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                style={styles.quickActionBtn}
-                accessibilityRole="button"
-                accessibilityLabel="Registrar comida frecuente"
-                onPress={() => {
-                  beginMeal();
-                  setShowFavoritesModal(true);
-                }}
-                activeOpacity={0.8}
-              >
-                <View
-                  style={[
-                    styles.quickActionIconWrap,
-                    { backgroundColor: colors.carbsLight },
-                  ]}
-                >
-                  <Star size={18} color={colors.carbs} />
-                </View>
-                <Text style={styles.quickActionText}>Frecuentes</Text>
-              </TouchableOpacity>
-            </View>
+              onCamera={() => {
+                beginMeal();
+                router.push("/meal/camera");
+              }}
+              onTextVoice={() => {
+                beginMeal();
+                setShowTextVoiceModal(true);
+              }}
+              onBarcode={() => {
+                beginMeal();
+                router.push("/meal/barcode");
+              }}
+              onFavorites={() => {
+                beginMeal();
+                setShowFavoritesModal(true);
+              }}
+            />
 
             <View style={[styles.summaryLayout, wide && isToday && styles.summaryWide]}>
               {isToday && (
@@ -639,51 +448,11 @@ export default function DashboardScreen() {
               <View
                 style={[styles.summarySide, wide && isToday && styles.summarySideWide]}
               >
-                {/* Banner Destacado: Coach Nutricional IA y Recetas (Fase 3) */}
-                <View style={[styles.assistantBannersRow, (compact || (wide && isToday)) && styles.assistantBannersStack]}>
-                  <TouchableOpacity
-                    style={styles.coachBanner}
-                    accessibilityRole="button"
-                    accessibilityLabel="Hablar con el coach"
-                    onPress={() => router.push("/coach")}
-                    activeOpacity={0.85}
-                  >
-                    <View style={styles.bannerIconBadge}>
-                      <Sparkles size={18} color={colors.primary} />
-                    </View>
-                    <View style={{ flex: 1 }}>
-                      <Text style={styles.coachBannerTitle}>Coach IA</Text>
-                      <Text style={styles.coachBannerDesc}>
-                        ¿Qué comer hoy?
-                      </Text>
-                    </View>
-                    <ChevronRight size={16} color={colors.textMuted} />
-                  </TouchableOpacity>
-
-                  <TouchableOpacity
-                    style={styles.recipesBanner}
-                    accessibilityRole="button"
-                    accessibilityLabel="Explorar recetas"
-                    onPress={() => router.push("/recipes")}
-                    activeOpacity={0.85}
-                  >
-                    <View
-                      style={[
-                        styles.bannerIconBadge,
-                        { backgroundColor: colors.carbsLight },
-                      ]}
-                    >
-                      <ChefHat size={18} color={colors.carbs} />
-                    </View>
-                    <View style={{ flex: 1 }}>
-                      <Text style={styles.recipesBannerTitle}>Recetas y Plan</Text>
-                      <Text style={styles.recipesBannerDesc}>
-                        Plan semanal y feria
-                      </Text>
-                    </View>
-                    <ChevronRight size={16} color={colors.textMuted} />
-                  </TouchableOpacity>
-                </View>
+                <DashboardAssistantBanners
+                  stacked={compact || (wide && isToday)}
+                  onOpenCoach={() => router.push("/coach")}
+                  onOpenRecipes={() => router.push("/recipes")}
+                />
 
                 {/* Plan Maestro + Checklist Diario */}
                 <MasterPlanCard
@@ -818,305 +587,26 @@ const styles = StyleSheet.create({
   mealGrid: { flexDirection: "row", flexWrap: "wrap", gap: 12 },
   mealGridItem: { width: "100%", minWidth: 0 },
   mealGridItemWide: { width: "48%" },
-  todayLink: {
-    fontSize: 11,
-    color: colors.primary,
-    fontWeight: "600",
-    minHeight: 44,
-    paddingVertical: 12,
-  },
-  topHeader: {
+  mealsHeading: {
     flexDirection: "row",
+    flexWrap: "wrap",
     alignItems: "center",
     justifyContent: "space-between",
-    marginBottom: 16,
-    marginTop: 4,
-  },
-  headerRightActions: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-  },
-  helpGuideBtn: {
-    width: 44,
-    height: 44,
-    borderRadius: 17,
-    backgroundColor: colors.primaryLight,
-    alignItems: "center",
-    justifyContent: "center",
-    borderWidth: 1,
-    borderColor: colors.cardBorder,
-  },
-  greetingWrap: {
-    flex: 1,
-    marginRight: 10,
-  },
-  greetingEyebrow: { fontSize: 9, letterSpacing: 1.6, fontWeight: "700", color: colors.primary, marginBottom: 7 },
-  greetingTitle: {
-    fontSize: 26,
-    fontWeight: "800",
-    color: colors.text,
-    letterSpacing: -0.5,
-  },
-  greetingSubtitle: {
-    fontSize: 12,
-    color: colors.textSecondary,
-    marginTop: 2,
-    fontWeight: "500",
-  },
-  headerPlanPill: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    alignSelf: "flex-start",
-    backgroundColor: colors.primaryLight,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 20,
-    marginTop: 8,
-    borderWidth: 1,
-    borderColor: colors.cardBorder,
-  },
-  headerPlanDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: colors.primary,
-  },
-  headerPlanPillText: {
-    fontSize: 11.5,
-    fontWeight: "700",
-    color: colors.primaryDark,
-    maxWidth: 240,
-  },
-  dateSelector: {
-    backgroundColor: colors.card,
-    borderRadius: 24,
-    paddingVertical: 6,
-    paddingHorizontal: 10,
-    marginBottom: 16,
-    borderWidth: 1,
-    borderColor: colors.cardBorder,
-    ...shadows.card,
-    maxWidth: 500,
-    width: "100%",
-    alignSelf: "center",
-  },
-  dateRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
-  addMealAction: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    padding: 16,
-    backgroundColor: colors.card,
-    borderRadius: 24,
-    marginTop: 16,
-    marginBottom: 12,
-    borderWidth: 1,
-    borderColor: colors.cardBorder,
-    ...shadows.card,
-  },
-  addMealIcon: {
-    width: 44,
-    height: 44,
-    borderRadius: 14,
-    backgroundColor: colors.primaryLight,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  addMealCopy: { flex: 1, minWidth: 0 },
-  addMealTitle: { color: colors.text, fontSize: 15, fontWeight: "800", letterSpacing: -0.2 },
-  addMealDescription: { color: colors.textSecondary, fontSize: 12, lineHeight: 17, marginTop: 2 },
-  addMealArrowWrap: {
-    width: 32,
-    height: 32,
-    borderRadius: 10,
-    backgroundColor: colors.primaryLight,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  mealsHeading: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 10, marginTop: 4, marginBottom: 18 },
-  mealsDescription: { color: colors.textSecondary, fontSize: 12, marginTop: 5 },
-  progressLink: { minHeight: 44, flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 12, borderRadius: 14, backgroundColor: colors.primaryLight },
-  progressLinkText: { color: colors.primary, fontSize: 12, fontWeight: "700" },
-  dateArrow: {
-    width: 44,
-    height: 44,
-    borderRadius: 16,
-    backgroundColor: colors.surfaceMuted,
-    justifyContent: "center",
-    alignItems: "center",
-  },
-  dateArrowDisabled: {
-    opacity: 0.3,
-  },
-  dateArrowText: {
-    fontSize: 20,
-    color: colors.text,
-    lineHeight: 22,
-    fontWeight: "600",
-  },
-  dateArrowTextDisabled: {
-    color: colors.textMuted,
-  },
-  dateCenter: {
-    flex: 1,
-    minWidth: 0,
-    paddingHorizontal: 8,
-    alignItems: "center",
-  },
-  dateTitle: {
-    textAlign: "center",
-    fontSize: 14.5,
-    fontWeight: "800",
-    color: colors.text,
-    letterSpacing: -0.3,
-  },
-  datePickerButton: { minHeight: 44, flexDirection: "row", alignItems: "center", gap: 7, maxWidth: "100%" },
-  dateCopy: { flexShrink: 1 },
-  dateSubtitle: {
-    fontSize: 11,
-    color: colors.textSecondary,
-    marginTop: 1,
-    textTransform: "capitalize",
-    fontWeight: "600",
-  },
-  assistantBannersRow: {
-    flexDirection: "row",
     gap: 10,
-    marginBottom: 14,
+    marginTop: 4,
+    marginBottom: 18,
   },
-  assistantBannersStack: {
-    flexDirection: "column",
-  },
-  coachBanner: {
-    flex: 1,
-    minHeight: 64,
+  mealsDescription: { color: colors.textSecondary, fontSize: 12, marginTop: 5 },
+  progressLink: {
+    minHeight: 44,
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: colors.card,
-    padding: 12,
-    borderRadius: 18,
-    borderWidth: 1,
-    borderColor: colors.cardBorder,
-    ...shadows.card,
-  },
-  bannerIconBadge: {
-    width: 36,
-    height: 36,
-    borderRadius: 12,
-    backgroundColor: colors.primaryLight,
-    justifyContent: "center",
-    alignItems: "center",
-    marginRight: 10,
-  },
-  coachBannerTitle: {
-    fontSize: 13,
-    fontWeight: "800",
-    color: colors.text,
-    letterSpacing: -0.2,
-  },
-  coachBannerDesc: {
-    fontSize: 11,
-    color: colors.textSecondary,
-    marginTop: 1,
-    fontWeight: "500",
-  },
-  recipesBanner: {
-    flex: 1,
-    minHeight: 64,
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: colors.card,
-    padding: 12,
-    borderRadius: 18,
-    borderWidth: 1,
-    borderColor: colors.cardBorder,
-    ...shadows.card,
-  },
-  recipesBannerTitle: {
-    fontSize: 13,
-    fontWeight: "800",
-    color: colors.text,
-    letterSpacing: -0.2,
-  },
-  recipesBannerDesc: {
-    fontSize: 11,
-    color: colors.textSecondary,
-    marginTop: 1,
-    fontWeight: "500",
-  },
-  masterPlanBanner: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: colors.card,
-    padding: 14,
-    borderRadius: 20,
-    borderWidth: 1,
-    borderColor: colors.cardBorder,
-    ...shadows.card,
-    marginBottom: 14,
-    gap: 12,
-  },
-  masterPlanBadge: {
-    width: 38,
-    height: 38,
+    gap: 4,
+    paddingHorizontal: 12,
     borderRadius: 14,
-    backgroundColor: colors.primary,
-    justifyContent: "center",
-    alignItems: "center",
-  },
-  masterPlanTitle: {
-    fontSize: 14,
-    fontWeight: "800",
-    color: colors.text,
-  },
-  masterPlanPill: {
     backgroundColor: colors.primaryLight,
-    paddingHorizontal: 7,
-    paddingVertical: 2,
-    borderRadius: 6,
   },
-  masterPlanPillText: {
-    fontSize: 10,
-    fontWeight: "700",
-    color: colors.primaryDark,
-  },
-  masterPlanSubtitle: {
-    fontSize: 11,
-    color: colors.textSecondary,
-    marginTop: 2,
-    fontWeight: "500",
-  },
-  quickActionsBar: {
-    flexDirection: "row",
-    gap: 8,
-    marginBottom: 14,
-  },
-  quickActionBtn: {
-    flex: 1,
-    backgroundColor: colors.card,
-    borderRadius: 18,
-    paddingVertical: 12,
-    alignItems: "center",
-    borderWidth: 1,
-    borderColor: colors.cardBorder,
-    ...shadows.card,
-  },
-  quickActionIconWrap: {
-    width: 34,
-    height: 34,
-    borderRadius: 11,
-    justifyContent: "center",
-    alignItems: "center",
-    marginBottom: 6,
-  },
-  quickActionText: {
-    fontSize: 11,
-    fontWeight: "700",
-    color: colors.text,
-    letterSpacing: -0.1,
-  },
+  progressLinkText: { color: colors.primary, fontSize: 12, fontWeight: "700" },
   loaderContainer: {
     paddingVertical: 60,
     alignItems: "center",

@@ -1,7 +1,7 @@
 import { supabase } from "@/services/supabase";
 import { removeMealPhoto } from "@/services/storageService";
 import { DetectedFoodItem, DetectedFoodItemSchema, MealTotals, MealType } from "@/types/meal";
-import { computeMealItemsTotals, EditableMealItem } from "@/utils/mealEditUtils";
+import { EditableMealItem } from "@/utils/mealEditUtils";
 import { Json } from "@/types/database.types";
 import { randomUUID } from "expo-crypto";
 import {
@@ -112,113 +112,69 @@ export interface UpdateSavedMealParams {
   loggedAtIso: string;
   items: EditableMealItem[];
   removedItemIds?: string[];
+  notes?: string | null;
+  expectedUpdatedAt?: string | null;
 }
 
 export async function updateSavedMeal(params: UpdateSavedMealParams) {
-  const { userId, mealId, mealType, loggedAtIso, items, removedItemIds = [] } = params;
+  const {
+    userId,
+    mealId,
+    mealType,
+    loggedAtIso,
+    items,
+    notes = null,
+    expectedUpdatedAt = null,
+  } = params;
   if (!userId || !mealId) throw new Error("Falta información de la comida.");
-  if (!items.length) {
+  if (!items.length || items.length > 100) {
     throw new Error("Debe quedar al menos un alimento o elimina la comida completa.");
   }
 
   for (const item of items) {
+    if (!item.food_name?.trim()) {
+      throw new Error("Cada alimento debe tener un nombre válido.");
+    }
     if (!Number.isFinite(item.grams) || item.grams <= 0 || item.grams > 20000) {
       throw new Error(`Cantidad inválida para ${item.food_name}.`);
     }
-  }
-
-  if (removedItemIds.length > 0) {
-    const { error: delItemsErr } = await supabase
-      .from("meal_items")
-      .delete()
-      .eq("meal_id", mealId)
-      .in("id", removedItemIds);
-    if (delItemsErr) {
-      throw new Error("No se pudieron quitar los alimentos eliminados.");
+    if (
+      !Number.isFinite(item.calories) || item.calories < 0 ||
+      !Number.isFinite(item.protein) || item.protein < 0 ||
+      !Number.isFinite(item.carbs) || item.carbs < 0 ||
+      !Number.isFinite(item.fat) || item.fat < 0
+    ) {
+      throw new Error(`Macros inválidos para ${item.food_name}.`);
     }
   }
 
-  const existingItems = items.filter((item) => !item.isNew);
-  const newItems = items.filter((item) => item.isNew);
+  const rpcItems = items.map((item) => ({
+    food: item.food_name.trim(),
+    grams: Math.round(item.grams * 10) / 10,
+    unit: item.unit === "ml" ? "ml" : "g",
+    calories: Math.round(item.calories * 10) / 10,
+    protein: Math.round(item.protein * 10) / 10,
+    carbs: Math.round(item.carbs * 10) / 10,
+    fat: Math.round(item.fat * 10) / 10,
+    confidence: typeof item.confidence === "number" ? item.confidence : 1,
+    ai_detected: Boolean(item.ai_detected),
+    ...(item.nutrition_reference ? { nutrition_reference: item.nutrition_reference } : {}),
+  }));
 
-  for (const item of existingItems) {
-    const { error: itemErr } = await supabase
-      .from("meal_items")
-      .update({
-        grams: item.grams,
-        calories: item.calories,
-        protein: item.protein,
-        carbs: item.carbs,
-        fat: item.fat,
-      })
-      .eq("id", item.id)
-      .eq("meal_id", mealId);
+  const { data, error } = await supabase.rpc("update_meal", {
+    p_id: mealId,
+    p_meal_type: mealType,
+    p_items: rpcItems as unknown as Json,
+    p_notes: notes,
+    p_expected_updated_at: expectedUpdatedAt,
+    p_logged_at: loggedAtIso,
+  });
 
-    if (itemErr) {
-      throw new Error(`No se pudo actualizar ${item.food_name}.`);
+  if (error || !data) {
+    if (error?.code === "PT409") {
+      throw new Error("Esta comida cambió en otro dispositivo. Vuelve a abrirla antes de guardar.");
     }
-  }
-
-  if (newItems.length > 0) {
-    const insertRows = newItems.map((item) => ({
-      meal_id: mealId,
-      food_name: item.food_name,
-      grams: item.grams,
-      unit: item.unit,
-      calories: item.calories,
-      protein: item.protein,
-      carbs: item.carbs,
-      fat: item.fat,
-      confidence: 1,
-      ai_detected: false,
-    }));
-
-    const { error: insErr } = await supabase.from("meal_items").insert(insertRows);
-    if (insErr) {
-      const isUnitMissing =
-        insErr.message?.includes("unit") || insErr.code === "42703";
-      if (isUnitMissing) {
-        const fallbackRows = newItems.map((item) => ({
-          meal_id: mealId,
-          food_name: item.food_name,
-          grams: item.grams,
-          calories: item.calories,
-          protein: item.protein,
-          carbs: item.carbs,
-          fat: item.fat,
-          confidence: 1,
-          ai_detected: false,
-        }));
-        const { error: fallbackErr } = await supabase
-          .from("meal_items")
-          .insert(fallbackRows);
-        if (fallbackErr) {
-          throw new Error("No se pudieron agregar los nuevos alimentos.");
-        }
-      } else {
-        throw new Error("No se pudieron agregar los nuevos alimentos.");
-      }
-    }
-  }
-
-  const totals = computeMealItemsTotals(items);
-  const { data, error: mealErr } = await supabase
-    .from("meals")
-    .update({
-      meal_type: mealType,
-      logged_at: loggedAtIso,
-      total_calories: totals.calories,
-      total_protein: totals.protein,
-      total_carbs: totals.carbs,
-      total_fat: totals.fat,
-    })
-    .eq("id", mealId)
-    .eq("user_id", userId)
-    .select()
-    .single();
-
-  if (mealErr || !data) {
-    throw new Error("No se pudieron guardar los cambios de la comida.");
+    throw new Error(error?.message || "No se pudieron guardar los cambios de la comida.");
   }
 
   return data;
@@ -228,21 +184,28 @@ export async function deleteSavedMeal(params: {
   userId: string;
   mealId: string;
   imagePath?: string | null;
+  expectedUpdatedAt?: string | null;
 }) {
-  const { userId, mealId, imagePath } = params;
+  const { userId, mealId, imagePath, expectedUpdatedAt = null } = params;
   if (!userId || !mealId) throw new Error("Falta información de la comida.");
 
-  const { error } = await supabase
-    .from("meals")
-    .delete()
-    .eq("id", mealId)
-    .eq("user_id", userId);
+  const { data: deletedImagePath, error } = await supabase.rpc("delete_meal", {
+    p_id: mealId,
+    p_expected_updated_at: expectedUpdatedAt,
+  });
 
   if (error) {
-    throw new Error("No se pudo eliminar la comida.");
+    if (error.code === "PT409") {
+      throw new Error("Esta comida cambió en otro dispositivo. Vuelve a abrirla antes de eliminar.");
+    }
+    throw new Error(error.message || "No se pudo eliminar la comida.");
   }
 
-  if (imagePath) {
-    await removeMealPhoto(imagePath).catch(() => undefined);
+  const pathToRemove =
+    typeof deletedImagePath === "string" && deletedImagePath.trim()
+      ? deletedImagePath
+      : imagePath;
+  if (pathToRemove) {
+    await removeMealPhoto(pathToRemove).catch(() => undefined);
   }
 }

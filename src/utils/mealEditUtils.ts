@@ -1,4 +1,4 @@
-import { FoodUnit, MealTotals } from "@/types/meal";
+import { FoodUnit, MealTotals, NutritionReference } from "@/types/meal";
 
 export interface EditableMealItem {
   id: string;
@@ -9,6 +9,9 @@ export interface EditableMealItem {
   protein: number;
   carbs: number;
   fat: number;
+  confidence?: number | null;
+  ai_detected?: boolean;
+  nutrition_reference?: NutritionReference;
   isNew?: boolean;
 }
 

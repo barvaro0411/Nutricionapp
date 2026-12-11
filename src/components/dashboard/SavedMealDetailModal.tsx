@@ -90,6 +90,9 @@ export function SavedMealDetailModal({
       protein: Number(it.protein) || 0,
       carbs: Number(it.carbs) || 0,
       fat: Number(it.fat) || 0,
+      confidence: it.confidence ?? null,
+      ai_detected: Boolean(it.ai_detected),
+      nutrition_reference: it.nutrition_reference,
     }));
     setItems(editable);
     setRemovedIds([]);
@@ -215,6 +218,7 @@ export function SavedMealDetailModal({
         loggedAtIso,
         items,
         removedItemIds: removedIds,
+        expectedUpdatedAt: meal.updated_at ?? null,
       });
 
       await onChanged();
@@ -251,6 +255,7 @@ export function SavedMealDetailModal({
                 userId: user.id,
                 mealId: meal.id,
                 imagePath: meal.image_path,
+                expectedUpdatedAt: meal.updated_at ?? null,
               });
               await onChanged();
               showToast({

@@ -81,7 +81,15 @@ export default function WeeklyPlannerScreen() {
   const persistPlan = (next: WeeklyPlanGrid) => {
     setPlan(next);
     if (userId) {
-      void saveWeeklyPlan(userId, next);
+      void saveWeeklyPlan(userId, next).then((result) => {
+        if (!result.synced) {
+          showToast({
+            type: "info",
+            title: "Guardado solo en este dispositivo",
+            message: "Se sincronizará con tu cuenta cuando vuelva la conexión.",
+          });
+        }
+      });
     }
   };
 

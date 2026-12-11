@@ -6,7 +6,12 @@ import { coachSystemInstruction } from "../_shared/coachPrompt.ts";
 import { claimCoachRequest } from "../_shared/coachRequest.ts";
 import { coachFactQuestion, coachFactReply } from "../_shared/coachFacts.ts";
 import type { ServerClient } from "../_shared/http.ts";
-const inputSchema = z.object({ message: z.string().trim().min(1).max(2000), request_id: z.string().uuid().optional(), client_time_iso: z.string().datetime({ offset: true }).optional() });
+const inputSchema = z.object({
+  message: z.string().trim().min(1).max(2000),
+  request_id: z.string().uuid().optional(),
+  client_time_iso: z.string().datetime({ offset: true }).optional(),
+  ephemeral: z.boolean().optional().default(false),
+});
 export async function handleRequest(req: Request) {
   const method = methodResponse(req); if (method) return method;
   const started = Date.now();
@@ -15,23 +20,36 @@ export async function handleRequest(req: Request) {
     const { client, user } = await authenticate(req);
     const parsed = inputSchema.safeParse(await readBody(req, 16000));
     if (!parsed.success) throw new ApiError(400, "INVALID_REQUEST", "Escribe un mensaje de hasta 2000 caracteres.");
-    const { message, request_id } = parsed.data;
-    if (request_id) {
+    const { message, request_id, ephemeral } = parsed.data;
+    if (request_id && !ephemeral) {
       const claim = await claimCoachRequest(client, user.id, request_id, message);
       if (claim.response) return json({ ...claim.response, meta: { ...claim.response.meta, cached: true } }, 200, req);
       claimed = { client, userId: user.id, requestId: request_id, token: claim.token! };
     }
-    const fact = coachFactQuestion(message);
-    const loaded = await loadCoachContext(client, user.id, new Date(), fact ? "nutrition" : "full");
+    const fact = ephemeral ? null : coachFactQuestion(message);
+    const loaded = await loadCoachContext(
+      client,
+      user.id,
+      new Date(),
+      ephemeral ? "ephemeral" : fact ? "nutrition" : "full"
+    );
     const { context, history, remaining, consumed, dateKey } = loaded;
     await reserveAiRequest(client, user.id);
     const result = fact ? { text: coachFactReply(fact, loaded), model: "nutrition-calculator" }
       : await generateText({ task: "coach", geminiKey: await optionalGeminiKey(client), temperature: 0.3, maxTokens: 1200, messages: [
       { role: "system", content: coachSystemInstruction(context) },
-      ...history,
+      ...(ephemeral ? [] : history),
       { role: "user", content: message },
     ] });
-    const response = { success: true, reply: result.text, context: { remainingCalories: remaining.calories, remainingProtein: remaining.protein, consumedCalories: consumed.calories }, meta: { latency_ms: Date.now() - started, model: result.model } };
+    const response = {
+      success: true,
+      reply: result.text,
+      context: { remainingCalories: remaining.calories, remainingProtein: remaining.protein, consumedCalories: consumed.calories },
+      meta: { latency_ms: Date.now() - started, model: result.model, ...(ephemeral ? { ephemeral: true } : {}) },
+    };
+    if (ephemeral) {
+      return json(response, 200, req);
+    }
     if (claimed) {
       const { data, error } = await client.rpc("finish_coach_request", { p_user_id: user.id, p_request_id: claimed.requestId, p_claim_token: claimed.token,
         p_user_text: message, p_assistant_text: result.text, p_snapshot: { date: dateKey, remaining }, p_response: response }).abortSignal(AbortSignal.timeout(5000));

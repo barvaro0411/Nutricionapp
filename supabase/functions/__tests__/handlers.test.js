@@ -153,3 +153,75 @@ test("parse-meal-text includes dietary note without extra RPC quota calls and he
     else client.from = prevFrom;
   }
 });
+
+test("nutrition-coach ephemeral mode keeps dietary restrictions without reading/writing coach_messages", async () => {
+  const insertedTables = [];
+  const queriedTables = [];
+  const createChain = (table) => {
+    queriedTables.push(table);
+    const resolved =
+      table === "profiles"
+        ? {
+            data: {
+              objective: "maintain",
+              current_weight_kg: 76,
+              height_cm: 178,
+              dietary_restrictions: ["lactose_intolerance"],
+              custom_allergies: ["camarón"],
+            },
+            error: null,
+          }
+        : table === "goals"
+          ? { data: { calories: 2200, protein_g: 150, carbs_g: 230, fat_g: 70 }, error: null }
+          : { data: [], error: null };
+    const chain = {
+      select: () => chain,
+      eq: () => chain,
+      gte: () => chain,
+      lt: () => chain,
+      order: () => chain,
+      limit: () => chain,
+      returns: () => chain,
+      abortSignal: () => chain,
+      single: async () => resolved,
+      maybeSingle: async () => (Array.isArray(resolved.data) ? { data: null, error: null } : resolved),
+      insert: async () => {
+        insertedTables.push(table);
+        return { error: null };
+      },
+      then: (resolve) => resolve(resolved),
+    };
+    return chain;
+  };
+
+  const prevFrom = client.from;
+  try {
+    client.from = jest.fn((table) => createChain(table));
+    fetchMock.mockResolvedValueOnce(
+      new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: "Opción 1: Reineta a la plancha." }] } }] }))
+    );
+    const { handleRequest } = require("../nutrition-coach/index.ts");
+    const res = await handleRequest(
+      request({
+        message: "Elige la mejor opción del menú: 1) Reineta 2) Lasaña",
+        request_id: "11111111-1111-4111-8111-111111111111",
+        ephemeral: true,
+      })
+    );
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.success).toBe(true);
+    expect(body.reply).toContain("Reineta");
+    expect(body.meta.ephemeral).toBe(true);
+    expect(queriedTables).not.toContain("coach_messages");
+    expect(insertedTables).not.toContain("coach_messages");
+    const providerBody = String(fetchMock.mock.calls[0][1].body);
+    expect(providerBody).toContain("camarón");
+    expect(client.rpc).toHaveBeenCalledWith("reserve_ai_request", expect.objectContaining({ target_user_id: owner }));
+    expect(client.rpc).not.toHaveBeenCalledWith("begin_coach_request", expect.anything());
+    expect(client.rpc).not.toHaveBeenCalledWith("finish_coach_request", expect.anything());
+  } finally {
+    if (prevFrom === undefined) delete client.from;
+    else client.from = prevFrom;
+  }
+});

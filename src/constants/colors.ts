@@ -76,6 +76,12 @@ export const darkPalette = {
   successLight: "#113224",
 };
 
+export type ThemePalette = typeof lightPalette;
+
+export function getThemePalette(isDark: boolean): ThemePalette {
+  return isDark ? darkPalette : lightPalette;
+}
+
 export const colors = {
   // Acentos de Marca (Saludable, Fresco y Enérgico estilo Lifesum / Apple Health)
   primary: token("--c-primary", lightPalette.primary),
