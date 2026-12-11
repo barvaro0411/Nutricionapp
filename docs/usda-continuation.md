@@ -51,7 +51,7 @@ Ampliar USDA más allá de las once referencias iniciales, complementando Gemini
 
 ## Herramientas locales
 
-Los helpers y evidencias están en `supabase/.private/`, excluidos de Git: `usda-complete-production.cjs`, `usda-complete-local.cjs`, `usda-complete-db.cjs`, `usda-complete-release.cjs`, `usda-complete-check.cjs` y archivos de evidencia/estado. Revisarlos antes de ejecutar: algunos modos publican o modifican datos. No repetir la migración ya aplicada ni ejecutar el antiguo `prepare-remote.cjs`, que incluye operaciones ajenas a esta tarea.
+Los helpers y evidencias están en `supabase/.private/`, excluidos de Git: `usda-complete-production.cjs`, `usda-complete-local.cjs`, `usda-complete-db.cjs`, `usda-complete-release.cjs`, `usda-complete-check.cjs` y archivos de evidencia/estado. Revisarlos antes de ejecutar: algunos modos publican o modifican datos. La migración ya se aplicó. Consulta la [guía de integración USDA](usda-integration.md) para los comandos de despliegue vigentes.
 
 La clave local está en `.env.usda.local` y el secreto remoto `USDA_API_KEY` ya existe. No imprimir credenciales ni subir `.env*`, sesiones o respaldos. Vercel no necesita la clave USDA: la consume Supabase.
 

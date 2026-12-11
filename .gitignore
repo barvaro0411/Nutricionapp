@@ -18,9 +18,8 @@ supabase/.temp/
 supabase/.branches/
 
 # Environment variables & secrets
-.env
-.env.local
-.env.production
+.env*
+!.env.example
 
 # System files
 .DS_Store
@@ -36,9 +35,6 @@ supabase/.private/
 audit-dist/
 audit-*.png
 auditoria/*.json
-.env.*
-!.env.example
-.env*
 artifacts/
 playwright-report/
 test-results/
