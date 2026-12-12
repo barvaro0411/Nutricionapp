@@ -244,7 +244,7 @@ export function SettingsBodyMetricsSection({
           <View style={{ flex: 1 }}>
             <Text style={styles.waterTitle}>Meta diaria de agua</Text>
             <Text style={styles.waterSub}>
-              {(waterGoalMl / 1000).toFixed(1)} L recomendados (~{waterGoalMl} ml según tu peso)
+              {waterGoalMl.toLocaleString("es-CL")} ml al día
             </Text>
           </View>
         </View>

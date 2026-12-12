@@ -192,7 +192,7 @@ export default function CameraScreen() {
             { key: "desayuno", label: "Desayuno" },
             { key: "almuerzo", label: "Almuerzo" },
             { key: "cena", label: "Once/Cena" },
-            { key: "snack", label: "Snack" },
+            { key: "snack", label: "Colación" },
           ] as const
         ).map((item) => (
           <TouchableOpacity
@@ -310,10 +310,11 @@ export default function CameraScreen() {
             <Camera size={38} color={colors.primary} />
           </View>
 
-          <Text style={styles.welcomeTitle}>Fotografía tu plato</Text>
+          <Text style={styles.welcomeTitle}>{captureMode === "nutrition_label" ? "Fotografía la tabla nutricional" : "Fotografía tu plato"}</Text>
           <Text style={styles.welcomeDesc}>
-            Apunta desde arriba con buena iluminación. La IA detectará los alimentos chilenos,
-            estimará porciones en gramos y calculará las calorías al instante.
+            {captureMode === "nutrition_label"
+              ? "Enfoca la etiqueta de frente, sin reflejos. Incluye la porción y todos los valores de la tabla."
+              : "Toma la foto desde arriba con buena luz. Luego podrás corregir los alimentos y sus porciones."}
           </Text>
 
           <View style={styles.captureButtonsCol}>
@@ -351,7 +352,7 @@ export default function CameraScreen() {
             <Text style={styles.preNoteLabel}>Aclaración opcional previa:</Text>
             <TextInput
               style={styles.preNoteInput}
-              placeholder="Ej: es ensalada sin aderezo / leche descremada"
+              placeholder={captureMode === "nutrition_label" ? "Ej. consumí medio envase" : "Ej. ensalada sin aderezo"}
               placeholderTextColor={colors.textMuted}
               value={note}
               onChangeText={setNote}

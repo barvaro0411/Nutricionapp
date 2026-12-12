@@ -697,7 +697,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 9,
     borderRadius: 10,
     borderWidth: 1,
-    borderColor: colors.danger + "44",
+    borderColor: colors.danger,
   },
   novaBadgeText: {
     fontSize: 10,
@@ -862,7 +862,7 @@ const styles = StyleSheet.create({
   },
   budgetBoxWarn: {
     backgroundColor: colors.dangerLight,
-    borderColor: colors.danger + "44",
+    borderColor: colors.danger,
   },
   budgetText: {
     flex: 1,

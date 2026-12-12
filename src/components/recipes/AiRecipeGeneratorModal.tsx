@@ -262,7 +262,7 @@ export function AiRecipeGeneratorModal({
               </View>
 
               <View style={styles.servingsRow}>
-                <View>
+                <View style={{ flexGrow: 1, flexBasis: 145 }}>
                   <Text style={styles.label}>Porciones</Text>
                   <Text style={styles.helper}>Los ingredientes escalan al guardar y comprar.</Text>
                 </View>
@@ -510,6 +510,7 @@ const styles = StyleSheet.create({
     color: "#FFFFFF",
   },
   servingsRow: {
+    flexWrap: "wrap",
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",

@@ -104,7 +104,7 @@ export function DashboardQuickActions({
 }
 
 interface DashboardAssistantBannersProps {
-  onOpenCoach: () => void;
+  onOpenCoach?: () => void;
   onOpenRecipes: () => void;
   onOpenPlanner: () => void;
   onOpenShopping: () => void;
@@ -182,7 +182,7 @@ export function DashboardAssistantBanners({
         </TouchableOpacity>
       </View>
 
-      <TouchableOpacity
+      {onOpenCoach && <TouchableOpacity
         style={styles.coachShortcutRow}
         accessibilityRole="button"
         accessibilityLabel="Hablar con el coach"
@@ -199,7 +199,7 @@ export function DashboardAssistantBanners({
           </Text>
         </View>
         <ChevronRight size={16} color={colors.textMuted} />
-      </TouchableOpacity>
+      </TouchableOpacity>}
     </View>
   );
 }

@@ -42,7 +42,7 @@ export function MasterPlanCard({
           <View style={{ flex: 1 }}>
             <Text style={styles.emptyTitle}>Plan Maestro Personal</Text>
             <Text style={styles.emptyDesc}>
-              Arma metas por día, horarios, rutina y un checklist diario guardado en tu cuenta.
+              Define tus metas y hábitos diarios. Para organizar tus comidas, abre Plan semanal.
             </Text>
           </View>
         </View>

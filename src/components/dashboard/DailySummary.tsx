@@ -374,11 +374,12 @@ const styles = StyleSheet.create({
   nutrient: {
     flex: 1,
     minWidth: 0,
-    padding: 8,
+    padding: 6,
     borderRadius: 14,
     borderWidth: 1,
   },
   nutrientHeader: {
+    flexWrap: "wrap",
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",

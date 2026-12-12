@@ -8,7 +8,7 @@ import {
   APP_TIME_ZONE,
 } from "@/utils/dates";
 import { showAlert, showToast } from "@/utils/alerts";
-import React, { useState, useEffect, useMemo, Suspense, lazy } from "react";
+import React, { useState, useMemo, Suspense, lazy } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { adjustGoalsForActivity } from "@/utils/nutritionCalculator";
 import {
@@ -84,12 +84,8 @@ export default function DashboardScreen() {
   const profile = useAuthStore((state) => state.profile);
   const { isDark, toggleDark } = useThemeStore();
   const queryClient = useQueryClient();
-  const [selectedDate, setSelectedDate] = useState<Date>(() =>
-    dateForMealRoute(params.date),
-  );
-  useEffect(() => {
-    if (params.date) setSelectedDate(dateForMealRoute(params.date));
-  }, [params.date]);
+  const selectedDate = useMemo(() => dateForMealRoute(params.date), [params.date]);
+  const setSelectedDate = (date: Date) => router.setParams({ date: getDateKey(date) });
   const { data: personalPlan } = usePersonalPlan();
   const { data: yesterdayMeals } = useYesterdayMeals(selectedDate);
   const [repeatingType, setRepeatingType] = useState<MealType | null>(null);
@@ -139,11 +135,9 @@ export default function DashboardScreen() {
   const isToday = getDateKey(selectedDate) === getDateKey(new Date());
 
   const changeDay = (delta: number) => {
-    setSelectedDate((current) => {
-      const nextDate = new Date(current);
-      nextDate.setDate(nextDate.getDate() + delta);
-      return getDateKey(nextDate) > getDateKey(new Date()) ? new Date() : nextDate;
-    });
+    const next = new Date(`${getDateKey(selectedDate)}T12:00:00Z`);
+    next.setUTCDate(next.getUTCDate() + delta);
+    setSelectedDate(getDateKey(next) > getDateKey() ? new Date() : next);
   };
 
   const handleAddMeal = (mealType: MealType) => {
@@ -319,6 +313,25 @@ export default function DashboardScreen() {
               onExercisePress={() => setShowActivityModal(true)}
             />
 
+            <DashboardQuickActions
+              onCamera={() => {
+                beginMeal();
+                router.push("/meal/camera");
+              }}
+              onTextVoice={() => {
+                beginMeal();
+                setShowTextVoiceModal(true);
+              }}
+              onBarcode={() => {
+                beginMeal();
+                router.push("/meal/barcode");
+              }}
+              onFavorites={() => {
+                beginMeal();
+                setShowFavoritesModal(true);
+              }}
+            />
+
             {/* Widget de Hidratación compacto con acción de deshacer */}
             <WaterCard
               totalMl={totalMl}
@@ -365,7 +378,7 @@ export default function DashboardScreen() {
                   activeOpacity={0.85}
                   onPress={() => {
                     beginMeal();
-                    router.push("/(tabs)/record");
+                    router.push({ pathname: "/(tabs)/record", params: { date: getDateKey(selectedDate) } });
                   }}
                   style={styles.addMealPill}
                 >
@@ -410,25 +423,6 @@ export default function DashboardScreen() {
               )}
             </View>
 
-            <DashboardQuickActions
-              onCamera={() => {
-                beginMeal();
-                router.push("/meal/camera");
-              }}
-              onTextVoice={() => {
-                beginMeal();
-                setShowTextVoiceModal(true);
-              }}
-              onBarcode={() => {
-                beginMeal();
-                router.push("/meal/barcode");
-              }}
-              onFavorites={() => {
-                beginMeal();
-                setShowFavoritesModal(true);
-              }}
-            />
-
             <View style={[styles.summaryLayout, wide && isToday && styles.summaryWide]}>
               {isToday && (
                 <View style={styles.summaryMain}>
@@ -457,7 +451,7 @@ export default function DashboardScreen() {
                 style={[styles.summarySide, wide && isToday && styles.summarySideWide]}
               >
                 <DashboardAssistantBanners
-                  onOpenCoach={() => router.push("/coach")}
+                  onOpenCoach={isToday ? undefined : () => router.push("/coach")}
                   onOpenRecipes={() => router.push("/recipes")}
                   onOpenPlanner={() => router.push("/recipes/planner" as any)}
                   onOpenShopping={() => router.push("/recipes/shopping-list")}

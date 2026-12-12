@@ -687,6 +687,7 @@ const styles = StyleSheet.create({
     marginBottom: 24,
   },
   liveCardHeader: {
+    flexWrap: "wrap",
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
@@ -834,16 +835,19 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   measureCardsRow: {
+    flexWrap: "wrap",
     flexDirection: "row",
     gap: 10,
   },
   measureCard: {
-    flex: 1,
+    flexGrow: 1,
+    flexBasis: 126,
     backgroundColor: colors.card,
     borderWidth: 1.5,
     borderColor: colors.cardBorder,
     borderRadius: 16,
-    padding: 10,
+    paddingVertical: 10,
+    paddingHorizontal: 4,
     alignItems: "center",
   },
   measureCardHighlight: {
@@ -873,7 +877,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   measureInput: {
-    width: 44,
+    width: 52,
     fontSize: 18,
     fontWeight: "800",
     textAlign: "center",

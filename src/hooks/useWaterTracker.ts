@@ -1,3 +1,4 @@
+import { waterGoalMlFor } from "@/utils/waterGoal";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/services/supabase";
 import { getDateKey, getDayRange, loggedAtForDate } from "@/utils/dates";
@@ -18,8 +19,10 @@ export function useWaterTracker(selectedDate: Date = new Date()) {
   const { data: plan } = usePersonalPlan();
   const { start, end } = getDayRange(selectedDate);
   const dateKey = getDateKey(selectedDate);
+  const weight = useAuthStore(s => s.profile?.current_weight_kg);
+  const targetMl = waterGoalMlFor(plan?.dailyGoals.waterMl, weight);
   const waterQuery = useQuery({
-    queryKey: ["waterLogs", user?.id, dateKey, plan?.dailyGoals.waterMl],
+    queryKey: ["waterLogs", user?.id, dateKey, targetMl],
     enabled: !!user?.id,
     queryFn: async ({ signal }) => {
       if (!user) return { totalMl: 0, targetMl: 2000, logs: [] };
@@ -35,7 +38,7 @@ export function useWaterTracker(selectedDate: Date = new Date()) {
 
       if (error) throw new Error("No se pudo cargar el agua registrada.");
       const totalMl = (data || []).reduce((acc, log) => acc + log.amount_ml, 0);
-      const targetMl = plan?.dailyGoals.waterMl ?? 2000;
+
       return {
         totalMl,
         targetMl,
@@ -156,7 +159,7 @@ export function useWaterTracker(selectedDate: Date = new Date()) {
 
   return {
     totalMl: waterQuery.data?.totalMl || 0,
-    targetMl: waterQuery.data?.targetMl || 2000,
+    targetMl,
     logs: waterQuery.data?.logs || [],
     isLoading: waterQuery.isLoading,
     error: waterQuery.error,

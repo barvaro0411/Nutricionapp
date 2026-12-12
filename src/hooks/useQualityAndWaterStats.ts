@@ -1,3 +1,4 @@
+import { waterGoalMlFor } from "@/utils/waterGoal";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/services/supabase";
 import { useAuthStore } from "@/stores/useAuthStore";
@@ -16,10 +17,7 @@ export function useQualityAndWaterStats(period: ProgressPeriod = 7) {
   const profile = useAuthStore((state) => state.profile);
   const { data: plan } = usePersonalPlan();
   const endDate = getDateKey();
-  const profileWaterGoal = profile?.current_weight_kg
-    ? Math.round(Number(profile.current_weight_kg) * 35)
-    : 2000;
-  const waterTargetMl = plan?.dailyGoals.waterMl ?? profileWaterGoal;
+  const waterTargetMl = waterGoalMlFor(plan?.dailyGoals.waterMl, profile?.current_weight_kg);
 
   return useQuery({
     queryKey: ["qualityAndWaterStats", user?.id, period, endDate, waterTargetMl],

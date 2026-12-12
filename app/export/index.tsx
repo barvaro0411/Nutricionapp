@@ -167,7 +167,7 @@ export default function ExportReportScreen() {
             <View style={styles.summaryHeader}>
               <Text style={styles.patientName}>{report.patientName}</Text>
               <Text style={styles.dateRange}>
-                {report.startDate} al {report.endDate}
+                {report.startDate} al {report.endDate}{"\n"}Días con comidas · {report.foodDays}   /   Días con agua · {report.waterDays}
               </Text>
             </View>
 

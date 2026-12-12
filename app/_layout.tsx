@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from "react";
+import { retryWeeklyPlan } from "@/services/weeklyPlannerService";
+import { AppState } from "react-native";
 import { Stack, useRouter, useSegments } from "expo-router";
 import * as Linking from "expo-linking";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -22,6 +24,19 @@ function RootNavigationLayout() {
   const router = useRouter();
   const segments = useSegments();
   const { session, isLoading, isRecoveringPassword, setSession, setProfile, setIsLoading, setIsRecoveringPassword } = useAuthStore();
+  const userId = session?.user.id ?? null;
+  useEffect(() => {
+    if (!userId) return;
+    const retryPending = () => { void retryWeeklyPlan(userId); };
+    const app = AppState.addEventListener("change", state => {
+      if (state === "active") retryPending();
+    });
+    if (Platform.OS === "web") window.addEventListener("online", retryPending);
+    return () => {
+      app.remove();
+      if (Platform.OS === "web") window.removeEventListener("online", retryPending);
+    };
+  }, [userId]);
   const [initialized, setInitialized] = useState(false);
   const [error, setError] = useState<string | null>(configurationError);
   const [retry, setRetry] = useState(0);
@@ -70,7 +85,6 @@ function RootNavigationLayout() {
     return () => listener.remove();
   }, [setIsRecoveringPassword]);
 
-  const userId = session?.user.id ?? null;
   useWebReminderScheduler(initialized ? userId : null);
   useEffect(() => {
     if (!initialized || configurationError) return;

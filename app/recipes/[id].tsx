@@ -540,6 +540,7 @@ const styles = StyleSheet.create({
   macroValue: { fontSize: 16, fontWeight: "800" },
   macroLabel: { fontSize: 11, color: colors.textSecondary, marginTop: 2 },
   ingredientsHeader: {
+    flexWrap: "wrap",
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
@@ -727,6 +728,8 @@ const styles = StyleSheet.create({
     fontWeight: "700",
   },
   servingsRow: {
+    flexWrap: "wrap",
+    gap: 8,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",

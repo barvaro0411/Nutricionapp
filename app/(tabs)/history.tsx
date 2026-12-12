@@ -1,6 +1,7 @@
+import { DetailSection } from "@/components/common/DetailSection";
 import React, { useMemo, useState } from "react";
 import { View, Text, StyleSheet, ScrollView, RefreshControl, ActivityIndicator, Pressable } from "react-native";
-import { useRouter } from "expo-router";
+import { useRouter, useLocalSearchParams } from "expo-router";
 import { ArrowUpRight, CalendarDays, Download, Plus, TrendingUp, Flame, PieChart } from "lucide-react-native";
 import { useWeeklyStats } from "@/hooks/useWeeklyStats";
 import { useQualityAndWaterStats } from "@/hooks/useQualityAndWaterStats";
@@ -34,6 +35,7 @@ const formatDate = (key: string) =>
 
 export default function HistoryScreen() {
   const router = useRouter();
+  const { section } = useLocalSearchParams<{ section?: string }>();
   const profile = useAuthStore((state) => state.profile);
   const [period, setPeriod] = useState<ProgressPeriod>(7);
   const [metric, setMetric] = useState<ProgressMetric>("calories");
@@ -187,20 +189,21 @@ export default function HistoryScreen() {
             </Text>
           </View>
 
-          {/* Seguimiento Corporal con Curva SVG, IMC y Progreso hacia Meta */}
-          <WeightTrendCard
-            stats={weightStats}
-            heightCm={profile?.height_cm}
-            onLogWeight={logWeight}
-            onUpdateTarget={updateTargetWeight}
-            isSaving={isLoggingWeight}
-          />
-
-          {/* Tendencia semanal de Hidratación y Semáforo Ley 20.606 */}
+          <DetailSection key={section} initiallyOpen={section === "weight"} title="Peso y evolución" summary={weightStats?.latestWeightKg ? `${weightStats.latestWeightKg} kg · Ver curva o registrar peso` : "Registrar mi peso"}>
+            <WeightTrendCard stats={weightStats} heightCm={profile?.height_cm}
+              onLogWeight={logWeight} onUpdateTarget={updateTargetWeight} isSaving={isLoggingWeight} />
+          </DetailSection>
           {qualityData && (
             <>
-              <WaterTrendCard stats={qualityData.water} period={period} />
-              <WarningStampsSummaryCard stats={qualityData.stamps} period={period} />
+              <DetailSection title="Hidratación" summary={qualityData.water.loggedDays
+                ? `Promedio ${qualityData.water.avgMl} ml · Meta ${qualityData.water.targetMl.toLocaleString("es-CL")} ml`
+                : "Sin registros de agua"}>
+                <WaterTrendCard stats={qualityData.water} period={period} />
+              </DetailSection>
+              <DetailSection title="Sellos nutricionales" summary={qualityData.stamps.totalItems
+                ? `${qualityData.stamps.totalItems} ${qualityData.stamps.totalItems === 1 ? "alimento analizado" : "alimentos analizados"} · Estimación` : "Sin datos"}>
+                <WarningStampsSummaryCard stats={qualityData.stamps} period={period} />
+              </DetailSection>
             </>
           )}
 
@@ -360,6 +363,8 @@ export default function HistoryScreen() {
             </View>
           )}
 
+          {loggedDays > 0 && (
+            <DetailSection title="Promedios y distribución" summary={`${Math.round(data?.averages.calories ?? 0)} kcal al día · ${loggedDays} ${loggedDays === 1 ? "día con registros" : "días con registros"}`}>
           {/* Distribución Calórica de Macronutrientes */}
           {energySplit.hasData && (
             <View style={styles.splitCard}>
@@ -447,7 +452,7 @@ export default function HistoryScreen() {
                 <View style={styles.averageCard} key={item.key}>
                   <View style={styles.averageHeading}>
                     <View style={[styles.dot, { backgroundColor: item.color }]} />
-                    <Text style={styles.averageLabel}>{item.label}</Text>
+                    <Text style={styles.averageLabel}>{item.shortLabel}</Text>
                     {pct !== null && (
                       <Text style={[styles.averagePct, { color: item.color }]}>
                         {pct}%
@@ -481,6 +486,9 @@ export default function HistoryScreen() {
             })}
           </View>
 
+            </DetailSection>
+          )}
+          <DetailSection title="Historial día a día" summary="Elige una fecha para abrir el diario">
           <View style={styles.sectionHeader}>
             <Text accessibilityRole="header" style={styles.sectionTitle}>
               Día a día
@@ -545,6 +553,7 @@ export default function HistoryScreen() {
             </Pressable>
           )}
 
+          </DetailSection>
           <View style={styles.exportCard}>
             <View style={styles.exportCopy}>
               <Text style={styles.exportTitle}>Comparte tu progreso</Text>
@@ -604,6 +613,7 @@ const styles = StyleSheet.create({
     ...shadows.card,
   },
   summaryHeader: {
+    flexWrap: "wrap",
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
@@ -824,11 +834,13 @@ const styles = StyleSheet.create({
     ...shadows.card,
   },
   splitHeader: {
+    flexWrap: "wrap",
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
   },
   splitTitleRow: {
+    flexWrap: "wrap",
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
@@ -887,6 +899,7 @@ const styles = StyleSheet.create({
     ...shadows.sm,
   },
   averageHeading: {
+    flexWrap: "wrap",
     flexDirection: "row",
     alignItems: "center",
     gap: 8,

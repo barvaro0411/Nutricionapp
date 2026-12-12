@@ -476,9 +476,7 @@ export function SavedMealDetailModal({
                         <Text style={styles.stepBtnTxt}>{step}</Text>
                       </TouchableOpacity>
 
-                      <Text style={styles.displayBadge}>
-                        {formatQuantityDisplay(item.grams, item.unit)}
-                      </Text>
+                      {item.grams >= 1000 && <Text style={styles.displayBadge}>{formatQuantityDisplay(item.grams, item.unit)}</Text>}
                     </View>
                   </View>
                 );
@@ -773,11 +771,13 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   stepperRow: {
+    flexWrap: "wrap",
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
   },
   stepBtn: {
+    minHeight: 42,
     flexDirection: "row",
     alignItems: "center",
     gap: 3,
@@ -801,12 +801,14 @@ const styles = StyleSheet.create({
     borderColor: colors.cardBorder,
     borderRadius: 10,
     paddingHorizontal: 10,
-    height: 34,
+    height: 42,
+    flex: 1,
     minWidth: 74,
   },
   gramsInput: {
-    minWidth: 38,
-    fontSize: 13,
+    flex: 1,
+    minWidth: 0,
+    fontSize: 16,
     fontWeight: "800",
     color: colors.text,
     textAlign: "right",

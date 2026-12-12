@@ -3,6 +3,7 @@ import { Platform, StyleSheet, Text, useWindowDimensions, View } from "react-nat
 import type { BottomTabBarProps } from "@react-navigation/bottom-tabs";
 import { PlatformPressable } from "@react-navigation/elements";
 import { useLinkBuilder } from "@react-navigation/native";
+import { getDateKey } from "@/utils/dates";
 import { colors, shadows } from "@/constants/colors";
 
 export function appTabBarHeight(bottom: number, wide: boolean) {
@@ -23,15 +24,18 @@ export function AppTabBar({ state, descriptors, navigation, insets }: BottomTabB
           const label = typeof options.tabBarLabel === "string" ? options.tabBarLabel : options.title || route.name;
           const color = focused ? colors.primaryDark : colors.textSecondary;
           const register = route.name === "record";
+          const active = state.routes[state.index];
+          const diaryDate = active.name === "index" ? (active.params as { date?: string })?.date : undefined;
+          const destination = register && !focused ? { date: diaryDate ?? getDateKey() } : route.params;
           return (
-            <PlatformPressable key={route.key} href={buildHref(route.name, route.params)}
+            <PlatformPressable key={route.key} href={buildHref(route.name, destination)}
               pressOpacity={0.8}
               role={Platform.OS === "ios" ? "button" : "tab"}
               accessibilityLabel={options.tabBarAccessibilityLabel || label}
               accessibilityState={{ selected: focused }} aria-selected={focused}
               onPress={() => {
                 const event = navigation.emit({ type: "tabPress", target: route.key, canPreventDefault: true });
-                if (!focused && !event.defaultPrevented) navigation.navigate(route.name, route.params);
+                if (!focused && !event.defaultPrevented) navigation.navigate(route.name, destination);
               }}
               onLongPress={() => navigation.emit({ type: "tabLongPress", target: route.key })}
               style={[styles.item, wide && styles.wideItem, focused && styles.activeItem]}>

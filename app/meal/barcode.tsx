@@ -614,6 +614,7 @@ export default function BarcodeScreen() {
           isPaused={scanned || loading}
           scanned={scanned}
           onResetScanner={handleResetScanner}
+          onManual={() => setActiveTab("manual")}
           onTakePhoto={handleTakePhotoOfBarcode}
         />
       )}

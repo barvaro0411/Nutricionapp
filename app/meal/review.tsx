@@ -1,3 +1,4 @@
+import { DetailSection } from "@/components/common/DetailSection";
 import { showAlert, showToast } from "@/utils/alerts";
 import React, { useState, useEffect } from "react";
 import {
@@ -252,23 +253,22 @@ export default function MealReviewScreen() {
   return (
     <View style={styles.container}>
       <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
-        <Text accessibilityRole="header" style={styles.reviewIntro}>Revisa tu comida</Text>
         <Text style={styles.reviewDate}>{(loggedAt ? new Date(loggedAt) : new Date()).toLocaleDateString("es-CL", { timeZone: APP_TIME_ZONE, day: "numeric", month: "long" })} · Ajusta las porciones antes de guardar</Text>
         {/* Banner de foto y resumen */}
-        <View style={styles.topSummaryCard}>
+        {items.length > 0 && <View style={styles.topSummaryCard}>
           {localImageUri && (
             <Image source={{ uri: localImageUri }} style={styles.mealThumbnail} />
           )}
           <View style={styles.summaryInfo}>
             <View style={styles.mealTypeBadge}>
-              <Text style={styles.mealTypeText}>{mealType.toUpperCase()}</Text>
+              <Text style={styles.mealTypeText}>{mealType === "snack" ? "COLACIÓN" : mealType.toUpperCase()}</Text>
             </View>
             <Text style={styles.totalCalsText}>{Math.round(totals.calories)} kcal</Text>
             <Text style={styles.macrosSummaryText}>
               {Math.round(totals.protein)}g P • {Math.round(totals.carbs)}g C • {Math.round(totals.fat)}g G
             </Text>
           </View>
-        </View>
+        </View>}
 
         {/* Selector de horario */}
         <View style={styles.typeSelectorRow}>
@@ -283,7 +283,7 @@ export default function MealReviewScreen() {
               onPress={() => setMealType(type)}
             >
               <Text style={[styles.typeButtonText, mealType === type && styles.typeButtonTextActive]}>
-                {type === "cena" ? "Once/Cena" : type}
+                {type === "cena" ? "Once/Cena" : type === "snack" ? "Colación" : type}
               </Text>
             </TouchableOpacity>
           ))}
@@ -293,49 +293,6 @@ export default function MealReviewScreen() {
         <View style={styles.listHeaderRow}>
           <Text style={styles.listHeaderTitle}>Tu comida · {items.length} {items.length === 1 ? "alimento" : "alimentos"}</Text>
         </View>
-
-        {/* Modal simple de agregado manual */}
-        <View style={styles.addActions}>
-          <TouchableOpacity accessibilityRole="button" accessibilityLabel="Añadir otro alimento desde USDA" onPress={() => setUsdaTarget("new")} style={styles.addSearchBtn}><Text style={styles.addSearchText}>+ Buscar alimento</Text></TouchableOpacity>
-          <TouchableOpacity accessibilityRole="button" accessibilityLabel="Añadir combo frecuente" onPress={() => setShowFavoritesModal(true)} style={styles.addComboBtn}><Text style={styles.addComboBtnText}>⭐ Combo frecuente</Text></TouchableOpacity>
-          <TouchableOpacity accessibilityRole="button" accessibilityLabel="Añadir alimento manualmente" onPress={() => setShowAddModal(true)} style={styles.addManualBtn}><Text style={styles.addFoodLink}>Ingreso manual</Text></TouchableOpacity>
-        </View>
-        {showAddModal && (
-          <ManualAddFoodForm
-            draft={manualDraft}
-            onChangeDraft={(patch) => setManualDraft((prev) => ({ ...prev, ...patch }))}
-            onCancel={() => setShowAddModal(false)}
-            onSubmit={handleAddNewItem}
-          />
-        )}
-
-        {/* Estado vacío cuando no hay alimentos detectados */}
-        {items.length === 0 && !showAddModal && (
-          <View style={styles.emptyContainer}>
-            <Text style={styles.emptyIcon}>🍽️</Text>
-            <Text style={styles.emptyTitle}>Bandeja de comida vacía</Text>
-            <Text style={styles.emptyDescription}>
-              Busca un alimento o copia los nutrientes de su etiqueta. Aquí podrás ajustar cada porción antes de guardar.
-            </Text>
-            <View style={styles.emptyButtonsContainer}>
-              <TouchableOpacity
-                style={styles.emptyPrimaryBtn}
-                onPress={() => router.replace("/(tabs)")}
-              >
-                <Text style={styles.emptyPrimaryBtnText}>🏠 Ir al Panel Principal (Dashboard)</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={styles.emptySecondaryBtn}
-                onPress={() => router.push("/meal/camera")}
-              >
-                <Text style={styles.emptySecondaryBtnText}>📸 Escanear Comida con Foto</Text>
-              </TouchableOpacity>
-            </View>
-          </View>
-        )}
-
-        {/* Guía visual de calibración de porciones chilenas */}
-        {items.length > 0 && <ReviewPortionGuide />}
 
         {/* Lista de alimentos interactiva */}
         {items.map((item, index) => (
@@ -398,6 +355,51 @@ export default function MealReviewScreen() {
             }}
           />
         ))}
+        {items.length > 0 && (
+          <DetailSection title="Guía de porciones">
+            <ReviewPortionGuide />
+          </DetailSection>
+        )}
+        {/* Modal simple de agregado manual */}
+        {!showAddModal && <View style={styles.addActions}>
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel="Añadir otro alimento desde USDA" onPress={() => setUsdaTarget("new")} style={styles.addSearchBtn}><Text style={styles.addSearchText}>+ Buscar alimento</Text></TouchableOpacity>
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel="Añadir combo frecuente" onPress={() => setShowFavoritesModal(true)} style={styles.addComboBtn}><Text style={styles.addComboBtnText}>⭐ Combo frecuente</Text></TouchableOpacity>
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel="Añadir alimento manualmente" onPress={() => setShowAddModal(true)} style={styles.addManualBtn}><Text style={styles.addFoodLink}>Ingreso manual</Text></TouchableOpacity>
+        </View>}
+        {showAddModal && (
+          <ManualAddFoodForm
+            draft={manualDraft}
+            onChangeDraft={(patch) => setManualDraft((prev) => ({ ...prev, ...patch }))}
+            onCancel={() => setShowAddModal(false)}
+            onSubmit={handleAddNewItem}
+          />
+        )}
+
+        {/* Estado vacío cuando no hay alimentos detectados */}
+        {items.length === 0 && !showAddModal && (
+          <View style={styles.emptyContainer}>
+            <Text style={styles.emptyIcon}>🍽️</Text>
+            <Text style={styles.emptyTitle}>Bandeja de comida vacía</Text>
+            <Text style={styles.emptyDescription}>
+              Busca un alimento o copia los nutrientes de su etiqueta. Aquí podrás ajustar cada porción antes de guardar.
+            </Text>
+            <View style={styles.emptyButtonsContainer}>
+              <TouchableOpacity
+                style={styles.emptyPrimaryBtn}
+                onPress={() => router.replace("/(tabs)")}
+              >
+                <Text style={styles.emptyPrimaryBtnText}>Volver al diario</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.emptySecondaryBtn}
+                onPress={() => router.push("/meal/camera")}
+              >
+                <Text style={styles.emptySecondaryBtnText}>📸 Escanear Comida con Foto</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        )}
+
       </ScrollView>
 
       {/* Modal de variantes */}
@@ -482,7 +484,7 @@ export default function MealReviewScreen() {
       </Modal>
 
       {/* Barra de acción inferior con botones de guardado */}
-      <View style={styles.bottomBar}>
+      {!!items.length && !showAddModal && <View style={styles.bottomBar}>
         {items.length > 0 && mealDietaryWarnings.length > 0 && (
           <View accessibilityRole="alert" style={styles.dietaryWarningBanner}>
             <Text style={styles.dietaryWarningText} numberOfLines={2}>
@@ -521,7 +523,7 @@ export default function MealReviewScreen() {
             </Text>
           )}
         </TouchableOpacity>
-      </View>
+      </View>}
     </View>
   );
 }
@@ -533,9 +535,8 @@ const styles = StyleSheet.create({
   },
   scrollContent: {
     ...layout.narrowPage,
-    paddingBottom: 190,
+    paddingBottom: 32,
   },
-  reviewIntro: { color: colors.text, fontSize: 24, fontWeight: "800", letterSpacing: -0.5 },
   reviewDate: { color: colors.textSecondary, fontSize: 12, lineHeight: 18, marginTop: 6, marginBottom: 20 },
   addActions: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 18 },
   addSearchBtn: { minHeight: 44, paddingHorizontal: 14, justifyContent: "center", borderRadius: 12, backgroundColor: colors.primaryLight },
@@ -662,10 +663,9 @@ const styles = StyleSheet.create({
     lineHeight: 16,
   },
   bottomBar: {
-    position: "absolute",
-    bottom: 0,
-    left: 0,
-    right: 0,
+    width: "100%",
+    maxWidth: 680,
+    alignSelf: "center",
     backgroundColor: colors.card,
     padding: 16,
     paddingBottom: 28,

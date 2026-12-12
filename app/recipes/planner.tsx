@@ -29,7 +29,7 @@ import { useDailyNutrition } from "@/hooks/useDailyNutrition";
 import { useDietaryPreferences } from "@/hooks/useDietaryPreferences";
 import { useRecipes, useUserRecipes } from "@/hooks/useRecipes";
 import { useShoppingList } from "@/hooks/useShoppingList";
-import { loadWeeklyPlan, saveWeeklyPlan } from "@/services/weeklyPlannerService";
+import { hasPendingWeek, retryWeeklyPlan, subscribeWeeklyPlan, loadWeeklyPlan, saveWeeklyPlan } from "@/services/weeklyPlannerService";
 import { useAuthStore } from "@/stores/useAuthStore";
 import { MealType } from "@/types/meal";
 import { Recipe } from "@/types/recipe";
@@ -63,9 +63,11 @@ export default function WeeklyPlannerScreen() {
   const [pickerMoment, setPickerMoment] = useState<MealType | null>(null);
   const [pickerSearch, setPickerSearch] = useState("");
   const [pickerCompatibleOnly, setPickerCompatibleOnly] = useState(true);
+  const pendingSync = React.useSyncExternalStore(subscribeWeeklyPlan, () => hasPendingWeek(userId), () => false);
   const [hydrated, setHydrated] = useState(false);
 
   useEffect(() => {
+    setHydrated(false);
     let active = true;
     loadWeeklyPlan(userId).then((loaded) => {
       if (active) {
@@ -85,8 +87,8 @@ export default function WeeklyPlannerScreen() {
         if (!result.synced) {
           showToast({
             type: "info",
-            title: "Guardado solo en este dispositivo",
-            message: "Se sincronizará con tu cuenta cuando vuelva la conexión.",
+            title: "Sincronización pendiente",
+            message: result.error?.startsWith("No se pudo guardar") ? result.error : "Conservamos los cambios en este dispositivo. Reintentaremos al volver la conexión.",
           });
         }
       });
@@ -274,6 +276,12 @@ export default function WeeklyPlannerScreen() {
           }
         />
 
+        {pendingSync && (
+          <Pressable accessibilityRole="button" onPress={() => void retryWeeklyPlan(userId)}
+            style={{ padding: 14, borderRadius: 14, backgroundColor: colors.primaryLight }}>
+            <Text style={{ color: colors.primaryDark, fontWeight: "700" }}>Sincronización pendiente · Reintentar</Text>
+          </Pressable>
+        )}
         {/* Banner resumen de la semana + CTA automático */}
         <View style={styles.heroCard}>
           <View style={styles.heroTop}>
@@ -325,6 +333,7 @@ export default function WeeklyPlannerScreen() {
           <View style={styles.heroActionsRow}>
             <TouchableOpacity
               style={styles.autoBtn}
+              disabled={isLoading}
               onPress={handleAutoBuild}
               activeOpacity={0.85}
             >

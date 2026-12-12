@@ -79,13 +79,8 @@ export function WaterTrendCard({ stats, period }: WaterTrendCardProps) {
               </View>
             </View>
 
-            {visibleDays.map((day, index) => {
+            {visibleDays.map((day) => {
               const heightPct = day.totalMl > 0 ? Math.max(8, (day.totalMl / peak) * 100) : 0;
-              const showLabel =
-                !isCompact ||
-                index === 0 ||
-                index === visibleDays.length - 1 ||
-                index % 5 === 0;
               return (
                 <View key={day.date} style={styles.barCol}>
                   <View style={styles.barTrack}>
@@ -99,17 +94,24 @@ export function WaterTrendCard({ stats, period }: WaterTrendCardProps) {
                         styles.barFill,
                         {
                           height: `${heightPct}%`,
-                          backgroundColor: day.metGoal ? colors.water : colors.water + "88",
+                          backgroundColor: colors.water,
+                          opacity: day.metGoal ? 1 : 0.6,
                         },
                       ]}
                     />
                   </View>
-                  <Text style={styles.barLabel} numberOfLines={1}>
-                    {showLabel ? (isCompact ? day.date.slice(8) : day.dayLabel) : ""}
-                  </Text>
                 </View>
               );
             })}
+          </View>
+          <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
+            {visibleDays.map((day, index) =>
+              !isCompact || index % 5 === 0 || index === visibleDays.length - 1 ? (
+                <Text key={day.date} style={[styles.barLabel, { textAlign: "center", width: isCompact ? 16 : "13%" }]}>
+                  {isCompact ? day.date.slice(8) : day.dayLabel}
+                </Text>
+              ) : null
+            )}
           </View>
         </View>
       )}
@@ -165,12 +167,12 @@ const styles = StyleSheet.create({
     borderColor: colors.cardBorder,
     borderRadius: 14,
     paddingVertical: 10,
-    paddingHorizontal: 10,
+    paddingHorizontal: 6,
   },
   kpiLabel: {
     fontSize: 9,
     fontWeight: "800",
-    letterSpacing: 0.7,
+    letterSpacing: 0.3,
     color: colors.textMuted,
     marginBottom: 4,
   },
@@ -212,7 +214,7 @@ const styles = StyleSheet.create({
     right: 0,
     borderTopWidth: 1.5,
     borderStyle: "dashed",
-    borderColor: colors.water + "70",
+    borderColor: colors.water,
     zIndex: 1,
   },
   targetTag: {

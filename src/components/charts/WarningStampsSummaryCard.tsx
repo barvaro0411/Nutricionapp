@@ -40,7 +40,7 @@ export function WarningStampsSummaryCard({
         </View>
         <View style={styles.badge}>
           <ShieldCheck size={16} color={colors.primaryDark} />
-          <Text style={styles.badgeText}>{stats.cleanPercent}% sin sellos</Text>
+          <Text style={styles.badgeText}>{stats.totalItems ? `${stats.cleanPercent}% sin sellos` : "Sin datos"}</Text>
         </View>
       </View>
 
@@ -53,13 +53,13 @@ export function WarningStampsSummaryCard({
             <View
               style={[
                 styles.progressFill,
-                { width: `${Math.max(4, stats.cleanPercent)}%` },
+                { width: `${stats.cleanPercent}%` },
               ]}
             />
           </View>
           <Text style={styles.summarySub}>
             {stats.cleanItems} de {stats.totalItems}{" "}
-            {stats.totalItems === 1 ? "alimento libre" : "alimentos libres"} de sellos negros MINSAL
+            {stats.totalItems === 1 ? "alimento" : "alimentos"} sin sellos detectados. Estimación a partir del registro. Verifica la etiqueta del envase.
           </Text>
 
           {/* Cuadrícula con los 4 octógonos oficiales */}
@@ -162,7 +162,7 @@ const styles = StyleSheet.create({
   },
   stampTile: {
     flexGrow: 1,
-    flexBasis: "22%",
+    flexBasis: "42%",
     minWidth: 72,
     backgroundColor: colors.surfaceMuted,
     borderRadius: 14,

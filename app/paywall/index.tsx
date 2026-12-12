@@ -23,7 +23,7 @@ import {
 
 export default function PaywallScreen() {
   const router = useRouter();
-  const { isPro, trialUsed, activateTrial, isActivatingTrial } = useSubscription();
+  const { subscription, isPro, trialUsed, activateTrial, isActivatingTrial } = useSubscription();
   const [selectedPlan, setSelectedPlan] = useState<"annual" | "monthly">("annual");
 
   const handleStartTrial = async () => {
@@ -75,9 +75,14 @@ export default function PaywallScreen() {
         <Text style={styles.title}>Potencia tu Nutrición sin Límites</Text>
         <Text style={styles.subtitle}>
           {isPro
-            ? "Ya tienes una suscripción Pro activa en tu cuenta."
+            ? "Tu acceso Pro está activo."
             : "Desbloquea análisis ilimitados de fotos, coach por voz en vivo y todas las funciones avanzadas."}
         </Text>
+        {isPro && subscription.currentPeriodEnd && (
+          <Text style={styles.subtitle}>
+            {subscription.status === "trialing" ? "Tu prueba termina" : "Acceso vigente hasta"} el {new Date(subscription.currentPeriodEnd).toLocaleDateString("es-CL")}.
+          </Text>
+        )}
       </View>
 
       {/* Selector de Planes */}
@@ -207,6 +212,7 @@ export default function PaywallScreen() {
           </TouchableOpacity>
         )}
 
+        {!isPro && <>
         <TouchableOpacity style={styles.freePlanBtn} onPress={handleClose}>
           <Text style={styles.freePlanBtnText}>
             Continuar con Plan Gratuito (3 escaneos al día)
@@ -239,11 +245,12 @@ export default function PaywallScreen() {
             </TouchableOpacity>
           </View>
         </View>
+        </>}
       </View>
 
       {/* Letra chica */}
       <Text style={styles.termsText}>
-        Precios en pesos chilenos (CLP). La prueba gratuita dura 7 días. Puedes cancelar en cualquier momento desde los ajustes de tu cuenta.
+        La prueba de 7 días termina automáticamente, sin cobros. Los precios en pesos chilenos son referenciales. La compra de planes aún no está habilitada.
       </Text>
     </ScrollView>
   );

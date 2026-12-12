@@ -296,6 +296,7 @@ export default function MenuAssistantScreen() {
 
         {/* Tipo de lugar */}
         <Text style={styles.sectionLabel}>1. ¿Dónde vas a comer?</Text>
+        <Text style={{ color: colors.textSecondary, marginBottom: 8 }}>Desliza para ver más opciones →</Text>
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}

@@ -159,7 +159,7 @@ export function buildWarningStampsStats(
   }
 
   const stampedItems = totalItems - cleanItems;
-  const cleanPercent = totalItems > 0 ? Math.round((cleanItems / totalItems) * 100) : 100;
+  const cleanPercent = totalItems > 0 ? Math.round((cleanItems / totalItems) * 100) : 0;
 
   let topStamp: ChileanStampType | null = null;
   let topCount = 0;
@@ -174,9 +174,9 @@ export function buildWarningStampsStats(
     totalItems === 0
       ? "Registra alimentos para analizar cuántos tienen sellos negros Ley 20.606 en tu semana."
       : topStamp === null
-        ? "¡Excelente calidad nutricional! Todos los alimentos evaluados en este período están libres de sellos negros."
+        ? "No se detectaron sellos con la información disponible."
         : cleanPercent >= 80
-          ? `Gran equilibrio: ${cleanPercent}% de tus alimentos fueron libres de sellos. ${STAMP_TIPS[topStamp]}`
+          ? `En el ${cleanPercent}% de los alimentos no se detectaron sellos. ${STAMP_TIPS[topStamp]}`
           : STAMP_TIPS[topStamp];
 
   return {

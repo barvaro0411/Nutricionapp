@@ -64,13 +64,19 @@ export function normalizeWeeklyPlan(raw: unknown): WeeklyPlanGrid {
   return normalized;
 }
 
-async function readLocalWeeklyPlan(userId: string): Promise<WeeklyPlanGrid | null> {
+type CachedWeek = { plan: WeeklyPlanGrid; pending: boolean };
+function decodeCache(raw: string): CachedWeek {
+  const value = JSON.parse(raw);
+  return { plan: normalizeWeeklyPlan(value), pending: value?.pending === true };
+}
+
+async function readLocalWeeklyPlan(userId: string): Promise<CachedWeek | null> {
   if (!userId) return null;
   try {
     if (Platform.OS === "web") {
       if (typeof window !== "undefined" && window.localStorage) {
         const raw = window.localStorage.getItem(plannerStorageKey(userId));
-        return raw ? normalizeWeeklyPlan(JSON.parse(raw)) : null;
+        return raw ? decodeCache(raw) : null;
       }
       return null;
     }
@@ -80,7 +86,7 @@ async function readLocalWeeklyPlan(userId: string): Promise<WeeklyPlanGrid | nul
       const info = await FileSystem.getInfoAsync(filePath);
       if (info.exists) {
         const raw = await FileSystem.readAsStringAsync(filePath);
-        return raw ? normalizeWeeklyPlan(JSON.parse(raw)) : null;
+        return raw ? decodeCache(raw) : null;
       }
     }
 
@@ -88,9 +94,10 @@ async function readLocalWeeklyPlan(userId: string): Promise<WeeklyPlanGrid | nul
     const legacyRaw = await SecureStore.getItemAsync(plannerStorageKey(userId));
     if (legacyRaw) {
       const parsed = normalizeWeeklyPlan(JSON.parse(legacyRaw));
-      await writeLocalWeeklyPlan(userId, parsed);
-      await SecureStore.deleteItemAsync(plannerStorageKey(userId)).catch(() => undefined);
-      return parsed;
+      if (await writeLocalWeeklyPlan(userId, parsed)) {
+        await SecureStore.deleteItemAsync(plannerStorageKey(userId)).catch(() => undefined);
+      }
+      return { plan: parsed, pending: false };
     }
     return null;
   } catch {
@@ -98,23 +105,19 @@ async function readLocalWeeklyPlan(userId: string): Promise<WeeklyPlanGrid | nul
   }
 }
 
-async function writeLocalWeeklyPlan(userId: string, plan: WeeklyPlanGrid): Promise<void> {
-  if (!userId) return;
+async function writeLocalWeeklyPlan(userId: string, plan: WeeklyPlanGrid, pending = false) {
   try {
-    const serialized = JSON.stringify(plan);
+    const content = JSON.stringify({ ...plan, pending });
     if (Platform.OS === "web") {
-      if (typeof window !== "undefined" && window.localStorage) {
-        window.localStorage.setItem(plannerStorageKey(userId), serialized);
-      }
-      return;
+      window.localStorage.setItem(plannerStorageKey(userId), content);
+    } else {
+      const path = nativeCachePath(userId);
+      if (!path) return false;
+      await FileSystem.writeAsStringAsync(path, content);
     }
-
-    const filePath = nativeCachePath(userId);
-    if (filePath) {
-      await FileSystem.writeAsStringAsync(filePath, serialized);
-    }
+    return true;
   } catch {
-    // El caché local es best-effort; la fuente de verdad es Supabase.
+    return false;
   }
 }
 
@@ -123,63 +126,87 @@ export interface SaveWeeklyPlanResult {
   error?: string;
 }
 
-export async function loadWeeklyPlan(userId: string): Promise<WeeklyPlanGrid> {
-  if (!userId) return createEmptyWeeklyPlan();
-
-  try {
-    const { data, error } = await supabase
-      .from("weekly_meal_plans")
-      .select("plan")
-      .eq("user_id", userId)
-      .maybeSingle();
-
-    if (!error && data?.plan) {
-      const cloudPlan = normalizeWeeklyPlan(data.plan);
-      await writeLocalWeeklyPlan(userId, cloudPlan);
-      return cloudPlan;
-    }
-
-    const localPlan = await readLocalWeeklyPlan(userId);
-    if (localPlan) {
-      // Si el usuario ya tenía un plan local antes de esta migración, subirlo a la nube
-      if (!error && !data && summarizeWeekPlan(localPlan).plannedMeals > 0) {
-        void saveWeeklyPlan(userId, localPlan);
-      }
-      return localPlan;
-    }
-
-    return createEmptyWeeklyPlan();
-  } catch {
-    const localPlan = await readLocalWeeklyPlan(userId);
-    return localPlan || createEmptyWeeklyPlan();
-  }
+// A newer edit must survive a late response to an older request.
+const pending = new Map<string, WeeklyPlanGrid>();
+const requests = new Map<string, Promise<SaveWeeklyPlanResult>>();
+const listeners = new Set<() => void>();
+export function subscribeWeeklyPlan(listener: () => void) {
+  listeners.add(listener);
+  return () => { listeners.delete(listener); };
+}
+export function hasPendingWeek(userId: string) {
+  return pending.has(userId);
+}
+function publish() {
+  listeners.forEach(listener => listener());
 }
 
-export async function saveWeeklyPlan(
-  userId: string,
-  plan: WeeklyPlanGrid
-): Promise<SaveWeeklyPlanResult> {
-  if (!userId) return { synced: false, error: "Sin usuario autenticado." };
-
-  const normalized = normalizeWeeklyPlan(plan);
-  await writeLocalWeeklyPlan(userId, normalized);
-
-  try {
-    const { error } = await supabase
-      .from("weekly_meal_plans")
-      .upsert(
-        {
-          user_id: userId,
-          plan: normalized as unknown as Json,
-        },
+async function flush(userId: string): Promise<SaveWeeklyPlanResult> {
+  while (pending.has(userId)) {
+    const plan = pending.get(userId)!;
+    try {
+      const { error } = await supabase.from("weekly_meal_plans").upsert(
+        { user_id: userId, plan: plan as unknown as Json },
         { onConflict: "user_id" }
       );
-
-    if (error) {
-      return { synced: false, error: error.message };
+      if (pending.get(userId) !== plan) continue;
+      if (error) return { synced: false, error: error.message };
+      await writeLocalWeeklyPlan(userId, plan);
+      if (pending.get(userId) !== plan) continue;
+      pending.delete(userId);
+      publish();
+    } catch {
+      if (pending.get(userId) === plan) return { synced: false, error: "No se pudo sincronizar." };
     }
-    return { synced: true };
-  } catch (err: any) {
-    return { synced: false, error: err?.message || "Sin conexión con Supabase." };
   }
+  return { synced: true };
+}
+
+export function retryWeeklyPlan(userId: string): Promise<SaveWeeklyPlanResult> {
+  const current = requests.get(userId);
+  if (current) return current;
+  const request = flush(userId).finally(() => requests.delete(userId));
+  requests.set(userId, request);
+  return request;
+}
+
+export async function loadWeeklyPlan(userId: string): Promise<WeeklyPlanGrid> {
+  if (!userId) return createEmptyWeeklyPlan();
+  const local = await readLocalWeeklyPlan(userId);
+  const unsent = pending.get(userId) ?? (local?.pending ? local.plan : undefined);
+  if (unsent) {
+    pending.set(userId, unsent);
+    publish();
+    void retryWeeklyPlan(userId);
+    return unsent;
+  }
+  try {
+    const { data, error } = await supabase.from("weekly_meal_plans")
+      .select("plan").eq("user_id", userId).maybeSingle();
+    const newer = pending.get(userId);
+    if (newer) return newer;
+    if (!error && data?.plan) {
+      const cloud = normalizeWeeklyPlan(data.plan);
+      await writeLocalWeeklyPlan(userId, cloud);
+      return cloud;
+    }
+    if (!error && !data && local && summarizeWeekPlan(local.plan).plannedMeals > 0) {
+      void saveWeeklyPlan(userId, local.plan);
+    }
+  } catch {
+    // Keep the last available copy if the server is unreachable.
+  }
+  return local?.plan ?? createEmptyWeeklyPlan();
+}
+
+export async function saveWeeklyPlan(userId: string, plan: WeeklyPlanGrid): Promise<SaveWeeklyPlanResult> {
+  if (!userId) return { synced: false, error: "Sin usuario autenticado." };
+  const next = normalizeWeeklyPlan(plan);
+  pending.set(userId, next);
+  publish();
+  const stored = await writeLocalWeeklyPlan(userId, next, true);
+  const result = await retryWeeklyPlan(userId);
+  return !result.synced && !stored
+    ? { synced: false, error: "No se pudo guardar en este dispositivo. Mantén la página abierta y reintenta." }
+    : result;
 }

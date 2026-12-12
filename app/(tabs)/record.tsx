@@ -110,7 +110,7 @@ export default function RecordScreen() {
   }[] = [
     { type: "desayuno", label: "Desayuno", Icon: Sunrise },
     { type: "almuerzo", label: "Almuerzo", Icon: Utensils },
-    { type: "cena", label: "Once / Cena", Icon: Moon },
+    { type: "cena", label: "Once/Cena", Icon: Moon },
     { type: "snack", label: "Colación", Icon: Coffee },
   ];
 
@@ -123,7 +123,7 @@ export default function RecordScreen() {
         <PageHeading
           eyebrow="Registrar alimentación"
           title="Añadir comida"
-          description="Elige el momento del día y registra por búsqueda, foto, voz o código de barras."
+
         />
 
         <View style={styles.dateBanner}>
@@ -177,7 +177,7 @@ export default function RecordScreen() {
                       styles.mealTypeLabel,
                       active && styles.mealTypeLabelActive,
                     ]}
-                    numberOfLines={1}
+                    numberOfLines={2}
                   >
                     {label}
                   </Text>
@@ -652,7 +652,7 @@ const styles = StyleSheet.create({
   },
   mealTypesRow: {
     flexDirection: "row",
-    gap: 8,
+    gap: 6,
   },
   mealTypeChip: {
     flex: 1,
@@ -661,7 +661,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.card,
     borderRadius: 14,
     paddingVertical: 10,
-    paddingHorizontal: 4,
+    paddingHorizontal: 2,
     alignItems: "center",
     justifyContent: "center",
     gap: 5,
@@ -673,6 +673,7 @@ const styles = StyleSheet.create({
     borderColor: colors.primary,
   },
   mealTypeLabel: {
+    textAlign: "center",
     fontSize: 11,
     fontWeight: "700",
     color: colors.textSecondary,
@@ -734,6 +735,7 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   searchTop: {
+    flexWrap: "wrap",
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "flex-start",
@@ -741,7 +743,8 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   searchTitleWrap: {
-    flex: 1,
+    flexGrow: 1,
+    maxWidth: "100%",
   },
   searchTitle: {
     fontSize: 18,
@@ -756,6 +759,7 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   catalogBadge: {
+    maxWidth: "100%",
     paddingHorizontal: 9,
     paddingVertical: 5,
     borderRadius: 9,
@@ -765,7 +769,7 @@ const styles = StyleSheet.create({
     color: colors.mint,
     fontSize: 9,
     fontWeight: "700",
-    letterSpacing: 0.9,
+    letterSpacing: 0.35,
   },
   searchField: {
     minHeight: 48,

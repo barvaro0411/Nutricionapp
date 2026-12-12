@@ -80,9 +80,12 @@ const catalogRecipes = [
 test.skip(!!process.env.PLAYWRIGHT_BASE_URL, "Estas pruebas simulan el backend de la compilación local.");
 test.use({ serviceWorkers: "block" });
 
-test("arma la semana automáticamente, sincroniza en Supabase y envía ingredientes a Compras", async ({ page }) => {
+for (const offline of [false, true]) {
+test(offline ? "reintenta una semana pendiente al recuperar la conexión" :
+  "arma la semana automáticamente, sincroniza en Supabase y envía ingredientes a Compras", async ({ page, context }) => {
   const user = { id: userId, aud: "authenticated", role: "authenticated", email: "pruebas@example.com" };
-  let persistedCloudPlan: Record<string, any> | null = null;
+  let disconnected = false;
+  let persistedCloudPlan: Record<string, any> | null = offline ? {} : null;
   let upsertedShoppingPayload: { p_items: unknown[] } | undefined;
   let savedShoppingRows: Record<string, any>[] = [];
 
@@ -115,6 +118,7 @@ test("arma la semana automáticamente, sincroniza en Supabase y envía ingredien
     }
     if (pathname === "/rest/v1/weekly_meal_plans") {
       if (request.method() === "POST" || request.method() === "PATCH") {
+        if (disconnected) return route.abort("internetdisconnected");
         const body = request.postDataJSON();
         const row = Array.isArray(body) ? body[0] : body;
         persistedCloudPlan = row?.plan ?? null;
@@ -154,9 +158,23 @@ test("arma la semana automáticamente, sincroniza en Supabase y envía ingredien
   await page.goto("/recipes/planner");
   await expect(page.getByText("Armar semana automática")).toBeVisible();
 
+  if (offline) {
+    await expect(page.getByText("Armar semana automática")).toBeEnabled();
+    disconnected = true;
+    await context.setOffline(true);
+  }
   await page.getByText("Armar semana automática").click();
   await expect(page.getByText("Pollo a la Plancha con Arroz")).toBeVisible();
-  expect(persistedCloudPlan).not.toBeNull();
+  if (offline) {
+    await expect(page.getByText("Sincronización pendiente · Reintentar")).toBeVisible();
+    expect(persistedCloudPlan).toEqual({});
+    disconnected = false;
+    await context.setOffline(false);
+    await expect(page.getByText("Sincronización pendiente · Reintentar")).toBeHidden();
+    await page.reload();
+    await expect(page.getByText("28 comidas planificadas")).toBeVisible();
+  }
+  await expect.poll(() => persistedCloudPlan?.lun?.almuerzo?.title).toBe("Pollo a la Plancha con Arroz");
   expect(persistedCloudPlan?.lun?.almuerzo?.title).toBe("Pollo a la Plancha con Arroz");
 
   const sendBtn = page.getByText(/Enviar semana a Compras \(\d+ ingredientes\)/);
@@ -170,3 +188,4 @@ test("arma la semana automáticamente, sincroniza en Supabase y envía ingredien
   await page.goto("/recipes/planner");
   await expect(page.getByText("Pollo a la Plancha con Arroz")).toBeVisible();
 });
+}

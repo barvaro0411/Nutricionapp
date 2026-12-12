@@ -116,11 +116,23 @@ describe("weeklyPlannerService (Supabase sync + local cache)", () => {
     const res = await saveWeeklyPlan("user-123", samplePlan);
 
     expect(res).toEqual({ synced: true });
-    expect(mockWriteString).toHaveBeenCalledTimes(1);
+    expect(mockWriteString).toHaveBeenCalledTimes(2);
+    expect(JSON.parse(mockWriteString.mock.calls[0][1]).pending).toBe(true);
+    expect(JSON.parse(mockWriteString.mock.calls[1][1]).pending).toBe(false);
     expect(upsert).toHaveBeenCalledWith(
       { user_id: "user-123", plan: samplePlan },
       { onConflict: "user_id" }
     );
+  });
+
+  test("recovers a pending week before reading an older cloud copy", async () => {
+    mockGetInfo.mockResolvedValueOnce({ exists: true });
+    mockReadString.mockResolvedValueOnce(JSON.stringify({ ...samplePlan, pending: true }));
+    const upsert = jest.fn().mockResolvedValue({ error: null });
+    mockFrom.mockReturnValue({ upsert });
+    const loaded = await loadWeeklyPlan("user-offline");
+    expect(loaded.lun.almuerzo?.recipeId).toBe("r-pollo");
+    expect(upsert).toHaveBeenCalledTimes(1);
   });
 
   test("normalizeWeeklyPlan strips malformed slots cleanly", () => {

@@ -353,12 +353,14 @@ const styles = StyleSheet.create({
     paddingVertical: Platform.OS === "ios" ? 10 : 6,
   },
   weightInput: {
+    minWidth: 0,
     flex: 1,
     fontSize: 22,
     fontWeight: "800",
     color: colors.text,
   },
   targetInput: {
+    minWidth: 0,
     flex: 1,
     fontSize: 16,
     fontWeight: "600",

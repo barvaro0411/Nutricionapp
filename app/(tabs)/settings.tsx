@@ -1,3 +1,6 @@
+import { DetailSection } from "@/components/common/DetailSection";
+import { usePersonalPlan } from "@/hooks/usePersonalPlan";
+import { waterGoalMlFor } from "@/utils/waterGoal";
 import React, { useEffect, useState } from "react";
 import {
   View,
@@ -257,7 +260,8 @@ export default function SettingsScreen() {
   }
 
   // Meta de agua recomendada según peso corporal (aprox. 35 ml / kg)
-  const waterGoalMl = currentWeight ? Math.round(currentWeight * 35) : 2000;
+  const { data: plan } = usePersonalPlan();
+  const waterGoalMl = waterGoalMlFor(plan?.dailyGoals.waterMl, currentWeight);
 
   // Metas nutricionales activas
   const activeGoal = dailyNutrition?.goal;
@@ -286,7 +290,7 @@ export default function SettingsScreen() {
           </View>
           <View style={styles.identity}>
             <Text style={styles.name}>{profile?.full_name || "Tu perfil"}</Text>
-            <Text selectable numberOfLines={1} style={styles.email}>
+            <Text selectable style={styles.email}>
               {user?.email}
             </Text>
           </View>
@@ -408,10 +412,11 @@ export default function SettingsScreen() {
             params: { fromSettings: "true" },
           })
         }
-        onOpenHistory={() => router.push("/(tabs)/history")}
+        onOpenHistory={() => router.push({ pathname: "/(tabs)/history", params: { section: "weight" } })}
         onOpenCustomGoals={() => setShowCustomGoalsModal(true)}
       />
 
+      <DetailSection title="Apariencia" summary="Claro, oscuro o automático">
       {/* SECCIÓN: APARIENCIA Y MODO OSCURO */}
       <Text style={styles.sectionTitle}>Apariencia y Confort Visual</Text>
       <Text style={styles.sectionDescription}>
@@ -453,7 +458,9 @@ export default function SettingsScreen() {
             : "☀️ Modo Claro activo · Contraste diurno"}
         </Text>
       </View>
+      </DetailSection>
 
+      <DetailSection title="Preferencias y alérgenos" summary="Restricciones e ingredientes a evitar">
       {/* 3. SECCIÓN: PREFERENCIAS Y ALÉRGENOS */}
       <Text style={styles.sectionTitle}>Preferencias y Alérgenos</Text>
       <Text style={styles.sectionDescription}>
@@ -467,7 +474,9 @@ export default function SettingsScreen() {
         onRemoveCustomAllergy={removeCustomAllergy}
         disabled={isSavingDietary}
       />
+      </DetailSection>
 
+      <DetailSection title="Recordatorios" summary="Comidas, agua y calendario">
       <SettingsRemindersSection
         reminders={reminders}
         busyReminder={busyReminder}
@@ -481,7 +490,9 @@ export default function SettingsScreen() {
         onTestReminder={() => void handleTestReminder()}
         onDownloadIcs={handleDownloadIcs}
       />
+      </DetailSection>
 
+      <DetailSection title="Privacidad y cuenta" summary="Consentimiento, exportar datos y cerrar sesión">
       <SettingsPrivacyAccountSection
         hasUser={!!user}
         hasConsent={hasConsent}
@@ -524,6 +535,7 @@ export default function SettingsScreen() {
           )
         }
       />
+      </DetailSection>
 
       {/* Modal Rápido de Peso */}
       <QuickWeightModal

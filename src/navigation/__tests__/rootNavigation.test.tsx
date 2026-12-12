@@ -37,6 +37,7 @@ jest.mock("@tanstack/react-query", () => ({
 jest.mock("@/services/supabase", () => ({ configurationError: null }));
 jest.mock("@/stores/useAuthStore", () => ({ useAuthStore: () => mockAuth }));
 jest.mock("@/stores/useMealReviewStore", () => ({}));
+jest.mock("@/services/weeklyPlannerService", () => ({ retryWeeklyPlan: jest.fn() }));
 jest.mock("@/services/notificationService", () => ({}));
 jest.mock("@/components/common/ToastContainer", () => ({ ToastContainer: "ToastContainer" }));
 jest.mock("@/components/common/PwaUpdateBanner", () => ({ PwaUpdateBanner: "PwaUpdateBanner" }));

@@ -20,7 +20,7 @@ export function buildNutritionistReport(profile: Profile, meals: Meal[], water: 
     heightCm: Number(profile.height_cm || 0), objective: profile.objective || "Sin definir",
     startDate, endDate, avgCalories: average(foodDays, "calories"), avgProtein: average(foodDays, "protein"),
     avgCarbs: average(foodDays, "carbs"), avgFat: average(foodDays, "fat"), avgWaterMl: average(waterDays, "water"),
-    totalDaysLogged: days.length,
+    totalDaysLogged: days.length, foodDays: foodDays.length, waterDays: waterDays.length,
   };
   const csvCell = (value: string | number) => '"' + String(value).replace(/"/g, '""') + '"';
   const csvContent = "Fecha,Calorias_kcal,Proteina_g,Carbohidratos_g,Grasas_g,Agua_ml,Comidas\r\n" + days.map(d => {

@@ -1,3 +1,4 @@
+import { getDateKey } from "../src/utils/dates";
 import { expect, test } from "@playwright/test";
 
 const userId = "8ae1505f-57b6-4d3d-b705-bfd3a2d12093";
@@ -17,11 +18,13 @@ interface SavedMeal {
 test.skip(!!process.env.PLAYWRIGHT_BASE_URL, "Estas pruebas simulan el backend de la compilación local.");
 test.use({ serviceWorkers: "block" });
 
-for (const { button, capture } of [
-  { button: "Tomar Foto Ahora", capture: "environment" },
-  { button: "Elegir de mi Galería", capture: null },
+for (const { button, capture, previousDay } of [
+  { button: "Tomar Foto Ahora", capture: "environment", previousDay: false },
+  { button: "Tomar Foto Ahora", capture: "environment", previousDay: true },
+  { button: "Elegir de mi Galería", capture: null, previousDay: false },
+  { button: "Elegir de mi Galería", capture: null, previousDay: true },
 ]) {
-  test(`${button}: analiza, corrige la porción y muestra la comida guardada en el diario`, async ({ page }) => {
+  test(`${button} (${previousDay ? "ayer" : "hoy"}): analiza, corrige la porción y muestra la comida guardada en el diario`, async ({ page }) => {
     let uploadedPath: string | undefined;
     let uploadedPhoto: Buffer | null = null;
     let savedMeal: SavedMeal | undefined;
@@ -90,7 +93,16 @@ for (const { button, capture } of [
     await page.getByPlaceholder("Tu contraseña").fill("contraseña-de-prueba");
     await page.getByRole("button", { name: "Entrar" }).click();
     await expect(page.getByRole("button", { name: "Añadir comida a este día" })).toBeVisible();
-    await page.goto("/record");
+    const selected = new Date(`${getDateKey()}T12:00:00Z`);
+    if (previousDay) {
+      selected.setUTCDate(selected.getUTCDate() - 1);
+      await page.getByRole("button", { name: "Día anterior" }).click();
+      if (capture) await page.getByRole("tab", { name: "Registrar comida" }).click();
+      else await page.getByRole("button", { name: "Añadir comida a este día" }).click();
+      await expect(page.getByText(/Registrando para/)).toBeVisible();
+    } else {
+      await page.goto("/record");
+    }
     await page.getByRole("button", { name: "Elegir Almuerzo" }).click();
     await page.getByRole("button", { name: "Registrar con foto de comida" }).click();
 
@@ -117,18 +129,20 @@ for (const { button, capture } of [
     await expect(quantity).toHaveValue("150,5");
     await save.click();
 
-    const lunch = page.getByTestId("meal-card-almuerzo");
+    const card = page.getByTestId("meal-card-almuerzo").filter({ visible: true });
+    const lunch = card.getByRole("button", { name: "Editar registro de Almuerzo" });
     await expect(lunch.getByText(food.food, { exact: true })).toBeVisible();
     await expect(lunch.getByText("150,5 g", { exact: true })).toBeVisible();
     await expect(lunch.getByText("196 kcal", { exact: true })).toBeVisible();
-    await expect(lunch.getByLabel("Foto de esta comida")).toBeVisible();
+    await expect(card.getByLabel("Foto de esta comida")).toBeVisible();
     expect(savedMeal).toMatchObject({
       p_meal_type: "almuerzo",
       p_image_path: uploadedPath,
       p_items: [{ food: food.food, grams: 150.5, calories: 195.7 }],
     });
+    expect(getDateKey(new Date(savedMeal!.p_logged_at))).toBe(getDateKey(selected));
     await page.reload();
     await expect(lunch.getByText("150,5 g", { exact: true })).toBeVisible();
-    await expect(lunch.getByLabel("Foto de esta comida")).toBeVisible();
+    await expect(card.getByLabel("Foto de esta comida")).toBeVisible();
   });
 }

@@ -1,3 +1,4 @@
+import { waterGoalMlFor } from "../waterGoal";
 import {
   buildWarningStampsStats,
   buildWaterPeriodStats,
@@ -15,6 +16,16 @@ describe("qualityStats", () => {
     "2026-11-15",
     "2026-11-16",
   ];
+
+  test("water targets use the same plan, weight and fallback precedence", () => {
+    expect(waterGoalMlFor(2400, 72.5)).toBe(2400);
+    expect(waterGoalMlFor(null, 72.5)).toBe(2538);
+    expect(waterGoalMlFor(0, undefined)).toBe(2000);
+  });
+
+  test("no meals cannot produce a perfect stamp score", () => {
+    expect(buildWarningStampsStats([], dates)).toMatchObject({ totalItems: 0, cleanPercent: 0 });
+  });
 
   test("buildWaterPeriodStats computes average on logged days and counts goal hits", () => {
     const stats = buildWaterPeriodStats(

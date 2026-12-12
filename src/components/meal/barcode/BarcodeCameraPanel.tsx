@@ -9,6 +9,7 @@ export interface BarcodeCameraPanelProps {
   isPaused: boolean;
   scanned: boolean;
   onResetScanner: () => void;
+  onManual: () => void;
   onTakePhoto: () => void;
 }
 
@@ -17,6 +18,7 @@ export function BarcodeCameraPanel({
   isPaused,
   scanned,
   onResetScanner,
+  onManual,
   onTakePhoto,
 }: BarcodeCameraPanelProps) {
   return (
@@ -48,6 +50,9 @@ export function BarcodeCameraPanel({
             </Text>
           </TouchableOpacity>
         )}
+        <TouchableOpacity accessibilityRole="button" style={[styles.rescanBtn, { marginTop: 8 }]} onPress={onManual}>
+          <Text style={styles.rescanBtnText}>Escribir código</Text>
+        </TouchableOpacity>
       </View>
     </View>
   );

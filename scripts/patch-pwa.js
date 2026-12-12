@@ -18,6 +18,12 @@ const pwaHeadTags = `
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <meta name="apple-mobile-web-app-title" content="Nutrición IA" />
+    <style>
+      @media (pointer: coarse) {
+        input:not([type="file"]), textarea { min-width: 0; }
+        input:focus, textarea:focus { font-size: 16px !important; }
+      }
+    </style>
     <link rel="manifest" href="/manifest.json" />
     <link rel="apple-touch-icon" href="/icon.png" />
 

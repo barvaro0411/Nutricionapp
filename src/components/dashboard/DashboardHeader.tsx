@@ -55,7 +55,6 @@ export function DashboardHeader({
           <Text accessibilityRole="header" style={styles.greetingTitle}>
             {firstName ? `Hola, ${firstName}` : "Tu espacio de bienestar"}
           </Text>
-          <Text style={styles.greetingSubtitle}>Un día a la vez, a tu ritmo.</Text>
         </View>
         <View style={styles.headerRightActions}>
           <TouchableOpacity
@@ -155,6 +154,8 @@ export function DashboardHeader({
 
 const styles = StyleSheet.create({
   topHeader: {
+    flexWrap: "wrap",
+    gap: 8,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
@@ -177,8 +178,8 @@ const styles = StyleSheet.create({
     borderColor: colors.cardBorder,
   },
   greetingWrap: {
-    flex: 1,
-    marginRight: 10,
+    flexGrow: 1,
+    maxWidth: "100%",
   },
   greetingEyebrow: {
     fontSize: 9,
@@ -188,16 +189,10 @@ const styles = StyleSheet.create({
     marginBottom: 7,
   },
   greetingTitle: {
-    fontSize: 26,
+    fontSize: 22,
     fontWeight: "800",
     color: colors.text,
     letterSpacing: -0.5,
-  },
-  greetingSubtitle: {
-    fontSize: 12,
-    color: colors.textSecondary,
-    marginTop: 2,
-    fontWeight: "500",
   },
   dateSelector: {
     backgroundColor: colors.card,

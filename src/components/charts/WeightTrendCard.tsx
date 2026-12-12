@@ -150,8 +150,9 @@ export function WeightTrendCard({
         (targetWeight >= (startWeight ?? latestWeight) && deltaKg >= 0)
       : true;
 
+  const firstMeasurement = points.length < 2;
   const goalReached =
-    remainingKg !== null && Math.abs(remainingKg) <= 0.2;
+    !firstMeasurement && remainingKg !== null && Math.abs(remainingKg) <= 0.2;
 
   // Cálculo de geometría SVG
   const plotW = Math.max(120, chartWidth - PAD_LEFT - PAD_RIGHT);
@@ -314,7 +315,6 @@ export function WeightTrendCard({
                     ? styles.bmiChipTextWarning
                     : styles.bmiChipTextDanger,
                 ]}
-                numberOfLines={1}
               >
                 IMC {bmiSummary.bmi} · {bmiSummary.label}
               </Text>
@@ -344,7 +344,7 @@ export function WeightTrendCard({
               <Text style={styles.kpiUnit}> kg</Text>
             </Text>
           </View>
-          <Text style={styles.kpiSub} numberOfLines={1}>
+          <Text style={styles.kpiSub}>
             {weeklyRate !== null
               ? `${weeklyRate > 0 ? "+" : ""}${weeklyRate} kg/sem`
               : points.length === 1
@@ -371,8 +371,8 @@ export function WeightTrendCard({
             {targetWeight !== null ? `${targetWeight}` : "Definir"}
             {targetWeight !== null && <Text style={styles.kpiUnit}> kg</Text>}
           </Text>
-          <Text style={styles.kpiSubPrimary} numberOfLines={1}>
-            {goalReached
+          <Text style={styles.kpiSubPrimary}>
+            {firstMeasurement && remainingKg === 0 ? "Punto de partida" : goalReached
               ? "¡Alcanzada!"
               : remainingKg !== null
               ? `${remainingKg > 0 ? "Faltan " : "Sobran "}${Math.abs(remainingKg)} kg`
@@ -382,7 +382,7 @@ export function WeightTrendCard({
       </View>
 
       {/* Barra de progreso hacia la meta */}
-      {targetWeight !== null && latestWeight !== null && (
+      {!firstMeasurement && targetWeight !== null && latestWeight !== null && (
         <View style={styles.goalProgressBox}>
           <View style={styles.goalProgressHeader}>
             <Text style={styles.goalProgressTitle}>
@@ -819,13 +819,14 @@ const styles = StyleSheet.create({
     fontWeight: "800",
   },
   kpiRow: {
+    flexWrap: "wrap",
     flexDirection: "row",
     gap: 8,
     marginBottom: 14,
   },
   kpiBox: {
-    flex: 1,
-    minWidth: 0,
+    flexGrow: 1,
+    flexBasis: 88,
     backgroundColor: colors.surfaceMuted,
     borderRadius: 16,
     padding: 11,
