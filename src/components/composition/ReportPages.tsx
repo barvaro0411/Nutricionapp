@@ -85,7 +85,7 @@ export function ReportPages({ pages, add, remove, read, error, manual }: Props) 
       <AppButton title={pages.length === 1 ? "Leer 1 página" : "Leer " + pages.length + " páginas"}
         icon={<ScanLine size={19} color="#fff" />} onPress={read} />
       {!!error && <AppButton title="Ingresar a mano" secondary onPress={manual} />}
-      <Text style={styles.meta}>Las fotos se procesan aquí. Solo se guardan los datos que confirmes.</Text>
+      <Text style={styles.meta}>Las fotos se procesan en tu dispositivo. Confirma los datos antes de guardarlos.</Text>
     </View>
   );
 }

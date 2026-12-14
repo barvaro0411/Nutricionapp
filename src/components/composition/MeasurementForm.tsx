@@ -67,7 +67,7 @@ export function MeasurementForm({ draft, previousSources, onChange, onSave, onCa
           </View>
         ))}
       </View>
-      <Text style={styles.hint}>Se guarda solo en este dispositivo. Tu peso de perfil, tu diario y tus metas quedan iguales.</Text>
+      <Text style={styles.hint}>Guardas la medición en este dispositivo. Si incluyes tu peso, podrás revisar una propuesta antes de cambiar tus metas.</Text>
       {!!error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
       <AppButton title="Guardar medición" icon={<Check color="#fff" size={20} />} onPress={onSave} loading={busy} />
       <AppButton title="Cancelar" onPress={onCancel} disabled={busy} secondary />

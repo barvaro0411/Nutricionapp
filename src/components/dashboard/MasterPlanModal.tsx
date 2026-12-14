@@ -238,7 +238,7 @@ export function MasterPlanModal({
                 </View>
                 <View style={styles.inbodyItem}>
                   <Text style={styles.inbodyValue}>{plan.user.currentWeightKg} kg</Text>
-                  <Text style={styles.inbodyLabel}>Peso inicial</Text>
+                  <Text style={styles.inbodyLabel}>Peso del plan</Text>
                 </View>
                 <View style={styles.inbodyItem}>
                   <Text style={styles.inbodyValue}>{plan.user.targetWeightKg} kg</Text>

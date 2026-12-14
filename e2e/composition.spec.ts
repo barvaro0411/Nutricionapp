@@ -97,26 +97,137 @@ test("cámara y galería leen un informe genérico localmente y permiten corregi
   expect(await page.evaluate(() => JSON.stringify(localStorage))).not.toContain("data:image");
 });
 
-test("revisar y descartar la propuesta no escribe metas ni modifica el perfil", async ({ page }) => {
+async function openPlan(page: Page, options: { scan?: boolean; prepare?: () => Promise<void> } = {}) {
   await openComposition(page);
-  await page.route("**/rest/v1/profiles?**", route => route.fulfill({ json: {
+  let profile = {
     id: user.id, full_name: "Prueba", current_weight_kg: 80, height_cm: 180,
     gender: "male", age: 31, activity_level: "moderate", objective: "maintain",
-  } }));
-  await page.reload();
+  };
+  let goals = { calories: 2000, protein_g: 140, carbs_g: 220, fat_g: 65 };
   const writes: string[] = [];
   page.on("request", r => { if (r.method() !== "GET" && r.url().includes("/rest/v1/")) writes.push(r.url()); });
-  await page.getByRole("button", { name: "Ingresar a mano" }).click();
+  await page.route("**/rest/v1/profiles?**", route => route.fulfill({ json: profile }));
+  await page.route("**/rest/v1/goals?**", route => route.fulfill({ json: goals }));
+  await page.route("**/rest/v1/rpc/complete_onboarding", route => {
+    const body = route.request().postDataJSON();
+    profile = { ...profile, ...body.p_profile };
+    goals = body.p_goals;
+    return route.fulfill({ json: profile });
+  });
+  await options.prepare?.();
+  await page.reload();
+  if (options.scan) {
+    const picker = await choose(page, "Elegir fotos o capturas");
+    await picker.setFiles([
+      await photo(page, "01.png", ["Fecha 07/09/2026", "Peso 83,5 kg"]),
+      await photo(page, "02.png", ["Skeletal muscle 37 kg", "Grasa corporal 18 %"]),
+      await photo(page, "03.png", ["Metabolismo basal 1800 kcal"]),
+    ]);
+    await page.getByRole("button", { name: "Leer 3 páginas" }).click();
+    await expect(page.getByText("Revisar medición")).toBeVisible({ timeout: 45000 });
+    await expect(page.getByLabel("Peso (kg)")).toHaveValue("83,5");
+    await expect(page.getByLabel("Metabolismo basal (kcal)")).toHaveValue("1800");
+    await expect(page.getByLabel("Músculo esquelético (kg)")).toHaveValue("37");
+  } else {
+    await page.getByRole("button", { name: "Ingresar a mano" }).click();
+    await page.getByLabel("Fecha de medición").fill("07092026");
+    await page.getByLabel("Metabolismo basal (kcal)").fill("1800");
+  }
+  await page.getByRole("button", { name: "InBody", exact: true }).click();
   await page.getByLabel("Peso (kg)").fill("83,4");
   await page.getByRole("button", { name: "Guardar medición" }).click();
-  await page.getByRole("button", { name: "Revisar metas con este peso" }).click();
-  await expect(page.getByText(/Propuesta con 83,4 kg/)).toBeVisible();
-  const calories = page.getByLabel("Calorías diarias (kcal)");
-  const original = await calories.inputValue();
-  await page.getByText(/Cargar cálculo automático/).click();
-  await expect(calories).not.toHaveValue(original);
-  await page.getByRole("button", { name: "Cerrar editor de metas" }).click();
-  await expect(page.getByText(/Propuesta con/)).toHaveCount(0);
+  await expect(page.getByText("¿Qué quieres lograr?")).toBeVisible();
+  await page.getByRole("button", { name: "Ganar músculo" }).click();
+  await expect(page.getByText("2930 kcal", { exact: true })).toBeVisible();
+  return writes;
+}
+
+test("revisar y descartar la propuesta no escribe metas ni modifica el perfil", async ({ page }) => {
+  const writes = await openPlan(page);
+  await page.getByRole("button", { name: "Reducir grasa" }).click();
+  await expect(page.getByText("2511 kcal", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Mantener peso" }).click();
+  await expect(page.getByText("2790 kcal", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: /Actividad habitual/ }).click();
+  await page.getByRole("button", { name: "Activa", exact: true }).click();
+  await expect(page.getByText("3105 kcal", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Solo conservar la medición" }).click();
+  await expect(page.getByRole("button", { name: "Ajustar plan con esta medición" })).toBeVisible();
+  expect(writes).toEqual([]);
+});
+
+test("tras leer tres páginas y corregir el peso, al confirmar actualiza el perfil y el diario", async ({ page }) => {
+  test.setTimeout(75000);
+  const writes = await openPlan(page, { scan: true });
+  expect(writes).toEqual([]);
+  const saved = page.waitForRequest(r => r.url().endsWith("rpc/complete_onboarding"));
+  const logged = page.waitForRequest(r => r.url().includes("/weight_logs") && r.method() === "POST");
+  await page.getByRole("button", { name: "Aplicar a mi perfil y diario" }).click();
+  const payload = (await saved).postDataJSON();
+  expect(payload.p_profile).toEqual({ age: 31, height_cm: 180, gender: "male", current_weight_kg: 83.4, objective: "gain_muscle", activity_level: "moderate" });
+  expect(payload.p_goals).toMatchObject({ calories: 2930, protein_g: 150 });
+  expect((await logged).postDataJSON()).toMatchObject({ logged_date: "2026-09-07", weight_kg: 83.4 });
+  await page.getByRole("button", { name: "Ver mi diario" }).click();
+  await expect(page.getByRole("button", { name: "Añadir comida a este día" })).toBeVisible();
+  await page.getByRole("tab", { name: "Abrir perfil" }).click();
+  await expect(page.getByText("2930", { exact: true })).toBeVisible();
+  await expect(page.getByText(/37 kg de músculo esquelético/)).toBeVisible();
+  await page.reload();
+  await expect(page.getByText("2930", { exact: true })).toBeVisible();
+  expect(writes.filter(url => url.endsWith("rpc/complete_onboarding"))).toHaveLength(1);
+});
+
+test("conserva el día de carga y compara proteína solo de días registrados", async ({ page }) => {
+  const base = { calories: 2000, proteinG: 140, carbsG: 220, fatG: 65, caloriesRange: "2000", carbsRange: "220", fatRange: "65" };
+  const matchDay = { ...base, days: "Jueves", weekdays: [4], calories: 3200, caloriesRange: "3200", focus: "Carga" };
+  let plan = {
+    user: { fullName: "Prueba", heightCm: 180, currentWeightKg: 80, targetWeightKg: 85,
+      objectiveTitle: "Mantener", objectiveDesc: "Mi plan" },
+    dailyGoals: { standard: { ...base, days: "Resto", proteinRange: "140" }, matchDay, waterMl: 2500, waterRangeL: "2,5" },
+    mealSchedule: [], weeklyRoutine: [], supplements: [], dailyChecklist: [],
+  };
+  await openPlan(page, { prepare: async () => {
+    await page.route("**/rest/v1/personal_plans?**", route => route.fulfill({ json: { plan } }));
+    await page.route("**/rest/v1/v_daily_totals?**", route => route.fulfill({ json: [
+      { log_date: "2026-09-09", meal_count: 3, total_protein: 125 },
+      { log_date: "2026-09-08", meal_count: 0, total_protein: 0 },
+    ] }));
+    await page.route("**/rest/v1/rpc/save_personal_plan", route => {
+      const body = route.request().postDataJSON();
+      expect(body.p_sync_goals).toBe(false);
+      plan = body.p_plan;
+      return route.fulfill({ json: { plan } });
+    });
+  } });
+  await expect(page.getByText(/Hoy es día de carga.*3200 kcal/)).toBeVisible();
+  await expect(page.getByText(/Son 25 g menos que la propuesta/)).toBeVisible();
+  await page.getByRole("button", { name: "Aplicar a mi perfil y diario" }).click();
+  await expect(page.getByText("Perfil y metas actualizados")).toBeVisible();
+  expect(plan.dailyGoals.matchDay).toEqual(matchDay);
+  expect(plan.dailyGoals.standard.calories).toBe(2930);
+  expect(plan.user.currentWeightKg).toBe(83.4);
+});
+
+test("si falla el guardado de metas conserva el informe y permite reintentar", async ({ page }) => {
+  const writes = await openPlan(page);
+  await page.route("**/rest/v1/rpc/complete_onboarding", route =>
+    route.fulfill({ status: 400, json: { message: "Error de prueba" } }), { times: 1 });
+  const apply = page.getByRole("button", { name: "Aplicar a mi perfil y diario" });
+  await apply.click();
+  await expect(page.getByText(/No pudimos confirmar los cambios/)).toBeVisible();
+  expect(writes).toHaveLength(1);
+  await apply.click();
+  await expect(page.getByText("Perfil y metas actualizados")).toBeVisible();
+  await page.getByRole("button", { name: "Ver mis mediciones" }).click();
+  await page.reload();
+  await expect(page.getByText("83,4 kg", { exact: true })).toBeVisible();
+});
+
+test("bloquea una medición histórica si ya hay un pesaje posterior", async ({ page }) => {
+  const writes = await openPlan(page);
+  await page.route("**/rest/v1/weight_logs?**", route => route.fulfill({ json: [{ logged_date: "2026-09-09" }] }));
+  await page.getByRole("button", { name: "Aplicar a mi perfil y diario" }).click();
+  await expect(page.getByText(/Hay un pesaje más reciente/)).toBeVisible();
   expect(writes).toEqual([]);
 });
 

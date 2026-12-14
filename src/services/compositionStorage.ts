@@ -10,7 +10,11 @@ export async function readMeasurements(userId: string): Promise<Measurement[]> {
   if (!raw) return [];
   const entries: Measurement[] = JSON.parse(raw);
   // A failed read must never look like an empty history that can be overwritten.
-  return entries.map(entry => validateDraft(toDraft(entry), "9999-12-31"));
+  return entries.map(entry => {
+    const parsed = validateDraft(toDraft(entry), "9999-12-31");
+    if (entry.applied === true) parsed.applied = true;
+    return parsed;
+  });
 }
 
 export async function writeMeasurements(userId: string, entries: Measurement[]) {

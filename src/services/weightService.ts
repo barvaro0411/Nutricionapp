@@ -110,6 +110,17 @@ function mergeWeightEntries(localEntries: WeightEntry[], remoteEntries: WeightEn
   return Array.from(byDate.values()).sort((a, b) => a.date.localeCompare(b.date));
 }
 
+// Read-only check before applying a report. Unlike the history view, do not
+// backfill pending logs or assume the local cache is complete when offline.
+export async function hasNewerWeight(userId: string, date: string) {
+  const local = parseLocalEntries(await readLocalString(historyStorageKey(userId)));
+  if (local.some(item => item.date > date)) return true;
+  const { data, error } = await supabase.from("weight_logs").select("logged_date")
+    .eq("user_id", userId).gt("logged_date", date).limit(1);
+  if (error) throw new Error("No se pudo verificar tu último pesaje. Reintenta con conexión.");
+  return !!data?.length;
+}
+
 export async function getWeightHistory(userId: string): Promise<WeightEntry[]> {
   if (!userId) return [];
 

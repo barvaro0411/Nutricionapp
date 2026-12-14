@@ -1,5 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { useQueryClient } from "@tanstack/react-query";
+import { isLatestWeight } from "@/utils/compositionPlan";
 import { useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Camera, ChartNoAxesCombined, Check, ImagePlus, PenLine } from "lucide-react-native";
@@ -24,6 +26,9 @@ export default function CompositionScreen() {
 
 function Composition({ userId }: { userId: string }) {
   const router = useRouter();
+  const client = useQueryClient();
+  const age = useAuthStore(state => state.profile?.age);
+  const [planning, setPlanning] = useState(false);
   const insets = useSafeAreaInsets();
   const scroll = useRef<ScrollView>(null);
   const scan = useRef<AbortController | null>(null);
@@ -91,7 +96,8 @@ function Composition({ userId }: { userId: string }) {
   }
 
   function back() {
-    if (reading) stopReading();
+    if (planning) { setPlanning(false); top(); }
+    else if (reading) stopReading();
     else if (draft && pages.length) editPages();
     else if (draft || pages.length) cancel();
     else if (router.canGoBack()) router.back();
@@ -150,6 +156,8 @@ function Composition({ userId }: { userId: string }) {
       }
       await writeMeasurements(userId, updated);
       setHistory(updated);
+      client.setQueryData(["composition", userId], updated);
+      setPlanning(!!entry && !!age && age >= 18 && isLatestWeight(updated, entry));
       setSelected(entry ?? updated[0] ?? null);
       cancel();
       showToast({ type: "success", title: remove ? "Medición eliminada" : "Medición guardada" });
@@ -180,12 +188,14 @@ function Composition({ userId }: { userId: string }) {
   return (
     <ScrollView ref={scroll} style={styles.root} keyboardShouldPersistTaps="handled"
       contentContainerStyle={[layout.narrowPage, styles.content, { paddingTop: insets.top + 16, paddingBottom: insets.bottom + 50 }]}>
-      <PageBackHeader title={draft ? (original ? "Editar medición" : notice ? "Revisar medición" : "Nueva medición") : pages.length ? "Páginas del informe" : "Composición corporal"}
+      <PageBackHeader title={planning ? "Ajustar mi plan" : draft ? (original ? "Editar medición" : notice ? "Revisar medición" : "Nueva medición") : pages.length ? "Páginas del informe" : "Composición corporal"}
         onBack={back} disabled={saving} />
       {!history ? (error ? <>
         <Text style={styles.error}>{error}</Text>
         <AppButton title="Reintentar" onPress={() => { setError(""); setAttempt(n => n + 1); }} />
-      </> : <ActivityIndicator color={colors.primary} />) : reading ? (
+      </> : <ActivityIndicator color={colors.primary} />) : planning && selected ? (
+        <GoalReview entry={selected} history={history} busy={saving} onBusy={setSaving} onApplied={setHistory} onClose={back} top={top} />
+      ) : reading ? (
         <View style={styles.intro}>
           <ActivityIndicator color={colors.primary} />
           <Text accessibilityLiveRegion="polite" style={styles.headline}>Leyendo página {reading} de {pages.length}…</Text>
@@ -208,6 +218,8 @@ function Composition({ userId }: { userId: string }) {
       ) : <>
         {!!error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
         {selected ? <>
+          {isLatestWeight(history, selected) &&
+            <AppButton title="Ajustar plan con esta medición" onPress={() => { setPlanning(true); top(); }} disabled={saving} />}
           <MeasurementDetail history={history} selected={selected} edit={() => start(selected)} remove={remove} busy={saving} />
           <Text style={styles.copy}>Toca un dato para ver su evolución hasta la fecha elegida. Solo se comparan mediciones de la misma fuente.</Text>
         </> : (
@@ -220,7 +232,7 @@ function Composition({ userId }: { userId: string }) {
         {selected && <Text style={styles.title}>Nueva medición</Text>}
         {actions}
         <Text style={styles.copy}>
-          {Platform.OS === "web" ? "Elige una o varias fotos del mismo informe. Solo se guardan las medidas en este navegador y dirección web." :
+          {Platform.OS === "web" ? "Las fotos se procesan aquí. El historial queda en este navegador. Tú decides si aplicas los cambios a tu cuenta." :
             "El historial queda solo en este dispositivo. Para leer fotos, abre la versión web."}
         </Text>
         {history.length > 0 && <>
@@ -235,8 +247,6 @@ function Composition({ userId }: { userId: string }) {
               {active && <Check size={18} color={colors.primary} />}
             </Pressable>;
           })}
-          {!!selected?.values.weight && selected.date === history.find(entry => entry.values.weight)?.date &&
-            <GoalReview weight={selected.values.weight} />}
         </>}
       </>}
     </ScrollView>

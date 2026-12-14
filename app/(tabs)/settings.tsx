@@ -1,4 +1,8 @@
 import { DetailSection } from "@/components/common/DetailSection";
+import { useQuery } from "@tanstack/react-query";
+import { readMeasurements } from "@/services/compositionStorage";
+import { decimal, displayDate } from "@/utils/bodyComposition";
+import { matchingProposal } from "@/utils/compositionPlan";
 import { usePersonalPlan } from "@/hooks/usePersonalPlan";
 import { waterGoalMlFor } from "@/utils/waterGoal";
 import React, { useEffect, useState } from "react";
@@ -66,6 +70,12 @@ export default function SettingsScreen() {
   const { hasConsent, setConsent, isUpdating: isUpdatingConsent } = useAiConsent();
   const { stats, logWeight, updateTargetWeight } = useWeightTracker();
   const { data: dailyNutrition } = useDailyNutrition();
+  const { data: measurements } = useQuery({
+    queryKey: ["composition", user?.id],
+    queryFn: () => readMeasurements(user!.id),
+    enabled: !!user?.id,
+  });
+  const applied = matchingProposal(measurements ?? [], profile, dailyNutrition?.standardGoal);
   const { mode: themeMode, isDark, setMode: setThemeMode } = useThemeStore();
 
   const [reminders, setReminders] = useState<MealReminderConfig[]>(
@@ -255,7 +265,7 @@ export default function SettingsScreen() {
   if (currentWeight && heightCm) {
     const age = profile?.age ?? 30;
     const gender = profile?.gender ?? "other";
-    bmr = calculateBMR(currentWeight, heightCm, age, gender);
+    bmr = applied?.proposal.bmr ?? calculateBMR(currentWeight, heightCm, age, gender);
     tdee = calculateTDEE(bmr, profile?.activity_level ?? "moderate");
   }
 
@@ -416,6 +426,17 @@ export default function SettingsScreen() {
         onOpenCustomGoals={() => setShowCustomGoalsModal(true)}
       />
 
+      <Pressable accessibilityRole="button" accessibilityLabel="Abrir composición corporal"
+        style={styles.composition} onPress={() => router.push("/composition")}>
+        <Text style={styles.compositionTitle}>Composición corporal</Text>
+        <Text style={styles.compositionText}>
+          {applied ? [applied.entry.source, displayDate(applied.entry.date),
+            applied.entry.values.skeletal && decimal(applied.entry.values.skeletal) + " kg de músculo esquelético",
+            applied.entry.values.fatPercent && decimal(applied.entry.values.fatPercent) + " % de grasa",
+          ].filter(Boolean).join(" · ") : "Revisar metas con una medición de tu cuerpo"}
+        </Text>
+      </Pressable>
+
       <DetailSection title="Apariencia" summary="Claro, oscuro o automático">
       {/* SECCIÓN: APARIENCIA Y MODO OSCURO */}
       <Text style={styles.sectionTitle}>Apariencia y Confort Visual</Text>
@@ -561,7 +582,7 @@ export default function SettingsScreen() {
         initialCarbs={carbsGoal}
         initialFat={fatGoal}
         autoSuggested={
-          currentWeight && heightCm
+          applied?.proposal.goals ?? (currentWeight && heightCm
             ? calculateNutritionGoals({
                 fullName: profile?.full_name || "Usuario",
                 gender: profile?.gender ?? "other",
@@ -571,7 +592,7 @@ export default function SettingsScreen() {
                 activityLevel: profile?.activity_level ?? "moderate",
                 objective: profile?.objective ?? "maintain",
               })
-            : null
+            : null)
         }
         onClose={() => setShowCustomGoalsModal(false)}
       />
@@ -580,6 +601,9 @@ export default function SettingsScreen() {
 }
 
 const styles = StyleSheet.create({
+  composition: { borderRadius: 16, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.cardBorder, padding: 15, gap: 5, marginBottom: 14 },
+  compositionTitle: { color: colors.primaryDark, fontSize: 15, fontWeight: "700" },
+  compositionText: { color: colors.textSecondary, fontSize: 14, lineHeight: 20 },
   root: { flex: 1, backgroundColor: colors.background },
   content: { ...layout.narrowPage, paddingBottom: 48 },
   profileCard: {

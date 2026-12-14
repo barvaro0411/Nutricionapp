@@ -67,8 +67,11 @@ export function calculateNutritionGoals(profile: OnboardingProfile): Goals {
 
   targetCalories = Math.max(1200, Math.min(8000, targetCalories));
 
-  // Proteína: 2.0g por kg de peso
-  const targetProteinG = Math.min(400, Math.round(profile.weightKg * 2.0), Math.floor(targetCalories * 0.5 / 4));
+  return distributeMacros(targetCalories, profile.weightKg * 2.0);
+}
+
+export function distributeMacros(targetCalories: number, proteinG: number): Goals {
+  const targetProteinG = Math.min(400, Math.round(proteinG), Math.floor(targetCalories * 0.5 / 4));
   const proteinCalories = targetProteinG * 4;
 
   // Grasas: 28% de calorías totales

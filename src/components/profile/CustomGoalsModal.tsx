@@ -25,7 +25,6 @@ interface CustomGoalsModalProps {
   initialProtein: number;
   initialCarbs: number;
   initialFat: number;
-  calculationWeight?: number;
   autoSuggested?: {
     calories: number;
     proteinG: number;
@@ -42,7 +41,6 @@ export function CustomGoalsModal({
   initialCarbs,
   initialFat,
   autoSuggested,
-  calculationWeight,
   onClose,
 }: CustomGoalsModalProps) {
   const queryClient = useQueryClient();
@@ -185,9 +183,7 @@ export function CustomGoalsModal({
           </View>
 
           <Text style={styles.subtitle}>
-            {calculationWeight && autoSuggested
-              ? `Propuesta con ${String(calculationWeight).replace(".", ",")} kg · ${autoSuggested.calories} kcal, ${autoSuggested.proteinG} g de proteína, ${autoSuggested.carbsG} g de carbohidratos y ${autoSuggested.fatG} g de grasa. Carga el cálculo para revisarlo antes de guardar.`
-              : "Ingresa las cifras indicadas por tu nutricionista o vuelve al cálculo automático cuando quieras."}
+            Ingresa las cifras indicadas por tu nutricionista o vuelve al cálculo automático cuando quieras.
           </Text>
 
           <View style={styles.fieldBox}>

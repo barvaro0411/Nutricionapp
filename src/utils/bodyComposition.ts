@@ -13,7 +13,7 @@ export const metrics = [
 
 export type MetricKey = typeof metrics[number]["key"];
 export type Values = Partial<Record<MetricKey, number>>;
-export type Measurement = { date: string; source: string; values: Values };
+export type Measurement = { date: string; source: string; values: Values; applied?: true };
 export type Draft = { date: string; source: string; fields: Partial<Record<MetricKey, string>> };
 export const sources = ["Manual", "InBody", "Balanza", "Nutricionista"];
 export const displayDate = (date: string) => date.split("-").reverse().join("/");

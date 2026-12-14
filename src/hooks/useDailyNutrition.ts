@@ -200,6 +200,7 @@ export function useDailyNutrition(selectedDate: Date = new Date()) {
 
       return {
         goal,
+        standardGoal: goalData,
         meals,
         consumed,
         remaining,
