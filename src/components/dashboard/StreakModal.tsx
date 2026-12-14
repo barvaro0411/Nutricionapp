@@ -1,6 +1,7 @@
 import React from "react";
 import {
   Modal,
+  ScrollView,
   View,
   Text,
   TouchableOpacity,
@@ -49,7 +50,7 @@ export function StreakModal({
           {/* Header con botón de cierre */}
           <View style={styles.header}>
             <View style={styles.headerTitleWrap}>
-              <Text style={styles.headerTitle}>Racha de Hábitos</Text>
+              <Text style={styles.headerTitle}>Tu racha</Text>
             </View>
             <TouchableOpacity
               onPress={onClose}
@@ -61,154 +62,143 @@ export function StreakModal({
             </TouchableOpacity>
           </View>
 
-          {/* Hero de Racha */}
-          <View style={styles.heroWrap}>
-            <View style={styles.heroFlameCircle}>
-              <Flame
-                size={48}
-                color="#EA580C"
-                fill={hasLoggedToday || currentStreak > 0 ? "#EA580C" : "none"}
-              />
-            </View>
-            <Text style={styles.heroCountText}>
-              {currentStreak}{" "}
-              <Text style={styles.heroCountUnit}>
-                {currentStreak === 1 ? "día" : "días"}
+          <ScrollView showsVerticalScrollIndicator={false}>
+            {/* Racha actual */}
+            <View style={styles.heroWrap}>
+              <View style={styles.heroFlameCircle}>
+                <Flame
+                  size={36}
+                  color="#EA580C"
+                  fill={hasLoggedToday || currentStreak > 0 ? "#EA580C" : "none"}
+                />
+              </View>
+              <Text style={styles.heroCountText}>
+                {currentStreak}{" "}
+                <Text style={styles.heroCountUnit}>
+                  {currentStreak === 1 ? "día" : "días"}
+                </Text>
               </Text>
-            </Text>
-            <Text style={styles.heroStatusText}>
-              {hasLoggedToday
-                ? "¡Día completado! Tu racha está a salvo hoy 🎉"
-                : currentStreak > 0
-                ? "¡Registra una comida hoy para no perder tu racha!"
-                : "¡Registra tu primera comida para encender la llama!"}
-            </Text>
-          </View>
-
-          {/* Badge de Mejor Racha */}
-          <View style={styles.recordRow}>
-            <View style={styles.recordPill}>
-              <Trophy size={14} color="#D97706" />
-              <Text style={styles.recordText}>
-                Mejor racha: <Text style={styles.recordBold}>{bestStreak} {bestStreak === 1 ? "día" : "días"}</Text>
+              <Text style={styles.heroStatusText}>
+                {hasLoggedToday
+                  ? "Ya registraste una comida hoy."
+                  : currentStreak > 0
+                  ? "Tu racha llega hasta ayer. Registra una comida hoy para continuar."
+                  : "Registra una comida hoy para empezar tu racha."}
               </Text>
             </View>
-          </View>
 
-          {/* Barra de 7 días */}
-          <View style={styles.weekContainer}>
-            <View style={styles.weekHeader}>
-              <Calendar size={14} color={colors.textSecondary} />
-              <Text style={styles.weekHeaderText}>Últimos 7 días</Text>
-            </View>
-            <View style={styles.daysRow}>
-              {last7Days.map((d, index) => {
-                const dayNumber = d.date.split("-")[2];
-                return (
-                  <View key={index} style={styles.dayCol}>
-                    <Text
-                      style={[
-                        styles.dayLabel,
-                        d.isToday && styles.dayLabelToday,
-                      ]}
-                    >
-                      {d.dayLabel}
-                    </Text>
-                    <View
-                      style={[
-                        styles.dayCircle,
-                        d.hasLogged
-                          ? styles.dayCircleLogged
-                          : d.isToday
-                          ? styles.dayCircleToday
-                          : styles.dayCircleEmpty,
-                      ]}
-                    >
-                      {d.hasLogged ? (
-                        <Check size={14} color="#FFFFFF" strokeWidth={3} />
-                      ) : (
-                        <Text
-                          style={[
-                            styles.dayNumberText,
-                            d.isToday && styles.dayNumberTextToday,
-                          ]}
-                        >
-                          {dayNumber}
-                        </Text>
-                      )}
-                    </View>
-                  </View>
-                );
-              })}
-            </View>
-          </View>
-
-          {/* Próximo Logro / Progreso */}
-          <View style={styles.milestoneCard}>
-            <View style={styles.milestoneHeader}>
-              <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-                <Sparkles size={15} color="#4F46E5" />
-                <Text style={styles.milestoneTitle}>
-                  Próxima meta: {nextMilestone} días seguidos
+            {/* Badge de Mejor Racha */}
+            <View style={styles.recordRow}>
+              <View style={styles.recordPill}>
+                <Trophy size={14} color="#D97706" />
+                <Text style={styles.recordText}>
+                  Récord en 60 días · <Text style={styles.recordBold}>{bestStreak} {bestStreak === 1 ? "día" : "días"}</Text>
                 </Text>
               </View>
-              <Text style={styles.milestoneRatio}>
-                {currentStreak}/{nextMilestone}
-              </Text>
             </View>
-            <View style={styles.progressBarTrack}>
-              <View
-                style={[
-                  styles.progressBarFill,
-                  { width: `${Math.round(milestoneProgress * 100)}%` },
-                ]}
-              />
-            </View>
-            <Text style={styles.milestoneTip}>
-              {currentStreak >= nextMilestone
-                ? "¡Completaste esta meta! Tu constancia es inspiradora."
-                : `Faltan ${nextMilestone - currentStreak} ${
-                    nextMilestone - currentStreak === 1 ? "día" : "días"
-                  } para tu siguiente logro.`}
-            </Text>
-          </View>
 
-          {/* Alerta adaptativa si la racha está en juego */}
-          {!hasLoggedToday && currentStreak > 0 && (
-            <View style={styles.atRiskCard}>
-              <Text style={styles.atRiskTitle}>⚠️ ¡Tu racha está en juego!</Text>
-              <Text style={styles.atRiskDesc}>
-                Aún no has registrado tus comidas de hoy. Haz una foto rápida o carga un combo frecuente para mantener tus {currentStreak} {currentStreak === 1 ? "día" : "días"} de constancia.
+            {/* Barra de 7 días */}
+            <View style={styles.weekContainer}>
+              <View style={styles.weekHeader}>
+                <Calendar size={14} color={colors.textSecondary} />
+                <Text style={styles.weekHeaderText}>Últimos 7 días</Text>
+              </View>
+              <View style={styles.daysRow}>
+                {last7Days.map((d, index) => {
+                  const dayNumber = d.date.split("-")[2];
+                  return (
+                    <View key={index} style={styles.dayCol}>
+                      <Text
+                        style={[
+                          styles.dayLabel,
+                          d.isToday && styles.dayLabelToday,
+                        ]}
+                      >
+                        {d.isToday ? "Hoy" : d.dayLabel}
+                      </Text>
+                      <View
+                        style={[
+                          styles.dayCircle,
+                          d.hasLogged
+                            ? styles.dayCircleLogged
+                            : d.isToday
+                            ? styles.dayCircleToday
+                            : styles.dayCircleEmpty,
+                        ]}
+                      >
+                        {d.hasLogged ? (
+                          <Check size={14} color="#FFFFFF" strokeWidth={3} />
+                        ) : (
+                          <Text
+                            style={[
+                              styles.dayNumberText,
+                              d.isToday && styles.dayNumberTextToday,
+                            ]}
+                          >
+                            {dayNumber}
+                          </Text>
+                        )}
+                      </View>
+                    </View>
+                  );
+                })}
+              </View>
+            </View>
+
+            {/* Próximo Logro / Progreso */}
+            <View style={styles.milestoneCard}>
+              <View style={styles.milestoneHeader}>
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                  <Sparkles size={15} color="#4F46E5" />
+                  <Text style={styles.milestoneTitle}>
+                    Meta de {nextMilestone} días seguidos
+                  </Text>
+                </View>
+                <Text style={styles.milestoneRatio}>
+                  {currentStreak}/{nextMilestone}
+                </Text>
+              </View>
+              <View style={styles.progressBarTrack}>
+                <View
+                  style={[
+                    styles.progressBarFill,
+                    { width: `${Math.round(milestoneProgress * 100)}%` },
+                  ]}
+                />
+              </View>
+              <Text style={styles.milestoneTip}>
+                {nextMilestone - currentStreak === 1
+                  ? "Falta 1 día para alcanzar tu meta."
+                  : "Faltan " + (nextMilestone - currentStreak) + " días para alcanzar tu meta."}
               </Text>
             </View>
-          )}
+          </ScrollView>
 
           {/* Acciones */}
           <View style={styles.actionsRow}>
             {!hasLoggedToday && (
               <TouchableOpacity
                 style={styles.primaryBtn}
+                accessibilityRole="button"
                 onPress={() => {
                   onClose();
                   onLogMealPress();
                 }}
                 activeOpacity={0.85}
               >
-                <Text style={styles.primaryBtnText}>Registrar Comida Ahora</Text>
+                <Text style={styles.primaryBtnText}>Registrar comida de hoy</Text>
               </TouchableOpacity>
             )}
-            <TouchableOpacity
-              style={[
-                styles.secondaryBtn,
-                hasLoggedToday && styles.secondaryBtnFull,
-              ]}
-              onPress={onClose}
-              activeOpacity={0.85}
-            >
-              <Text style={styles.secondaryBtnText}>
-                {hasLoggedToday ? "¡Genial, entendido!" : "Cerrar"}
-              </Text>
-            </TouchableOpacity>
+            {hasLoggedToday && (
+              <TouchableOpacity
+                accessibilityRole="button"
+                style={styles.primaryBtn}
+                onPress={onClose}
+                activeOpacity={0.85}
+              >
+                <Text style={styles.primaryBtnText}>Cerrar</Text>
+              </TouchableOpacity>
+            )}
           </View>
         </Pressable>
       </Pressable>
@@ -227,6 +217,7 @@ const styles = StyleSheet.create({
   sheet: {
     width: "100%",
     maxWidth: 400,
+    maxHeight: "100%",
     backgroundColor: colors.card,
     borderRadius: 24,
     padding: 22,
@@ -255,21 +246,21 @@ const styles = StyleSheet.create({
     color: colors.text,
   },
   closeBtn: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
     backgroundColor: colors.surfaceMuted,
     alignItems: "center",
     justifyContent: "center",
   },
   heroWrap: {
     alignItems: "center",
-    paddingVertical: 10,
+    paddingVertical: 4,
   },
   heroFlameCircle: {
-    width: 80,
-    height: 80,
-    borderRadius: 40,
+    width: 58,
+    height: 58,
+    borderRadius: 29,
     backgroundColor: colors.carbsLight,
     borderWidth: 2,
     borderColor: colors.warning,
@@ -355,9 +346,9 @@ const styles = StyleSheet.create({
     fontWeight: "700",
   },
   dayCircle: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
+    width: 28,
+    height: 28,
+    borderRadius: 14,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -425,10 +416,12 @@ const styles = StyleSheet.create({
     lineHeight: 15,
   },
   actionsRow: {
+    paddingTop: 6,
     flexDirection: "column",
     gap: 8,
   },
   primaryBtn: {
+    minHeight: 44,
     backgroundColor: colors.primary,
     paddingVertical: 12,
     borderRadius: 14,
@@ -439,39 +432,5 @@ const styles = StyleSheet.create({
     color: "#FFFFFF",
     fontSize: 14,
     fontWeight: "700",
-  },
-  secondaryBtn: {
-    backgroundColor: colors.surfaceMuted,
-    paddingVertical: 12,
-    borderRadius: 14,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  secondaryBtnFull: {
-    backgroundColor: colors.primary,
-  },
-  secondaryBtnText: {
-    color: colors.text,
-    fontSize: 14,
-    fontWeight: "600",
-  },
-  atRiskCard: {
-    backgroundColor: colors.warningLight,
-    borderRadius: 14,
-    padding: 12,
-    borderWidth: 1,
-    borderColor: colors.warning,
-    marginBottom: 16,
-  },
-  atRiskTitle: {
-    fontSize: 13,
-    fontWeight: "700",
-    color: colors.warning,
-    marginBottom: 4,
-  },
-  atRiskDesc: {
-    fontSize: 12,
-    color: colors.text,
-    lineHeight: 16,
   },
 });

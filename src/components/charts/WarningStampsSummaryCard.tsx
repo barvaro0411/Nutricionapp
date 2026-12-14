@@ -8,7 +8,7 @@ import { WarningStampsPeriodStats } from "@/utils/qualityStats";
 
 interface WarningStampsSummaryCardProps {
   stats: WarningStampsPeriodStats;
-  period: 7 | 30;
+  period: number;
 }
 
 const STAMP_PREVIEW: Record<ChileanStampType, FoodWarningStamp> = {

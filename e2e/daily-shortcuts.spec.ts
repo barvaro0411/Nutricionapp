@@ -1,33 +1,12 @@
 import { expect, test } from "@playwright/test";
 import { getDateKey } from "../src/utils/dates";
-
-const user = { id: "8ae1505f-57b6-4d3d-b705-bfd3a2d12093", aud: "authenticated", role: "authenticated", email: "prueba@example.com" };
+import { openTestDiary, user } from "./diarySession";
 
 test.skip(!!process.env.PLAYWRIGHT_BASE_URL, "Estas pruebas simulan el backend de la compilación local.");
 test.use({ serviceWorkers: "block" });
 
 test.beforeEach(async ({ page }) => {
-  await page.route((url) => /^\/(auth|rest|storage|functions)\/v1\//.test(url.pathname), async (route) => {
-    const { pathname } = new URL(route.request().url());
-    if (pathname === "/auth/v1/token") {
-      return route.fulfill({ json: {
-        access_token: "test", token_type: "bearer", refresh_token: "test", expires_in: 3600, user,
-      } });
-    }
-    if (pathname === "/rest/v1/profiles") {
-      return route.fulfill({ json: { id: user.id, full_name: "Prueba", ai_consent_at: "2026-01-01T00:00:00Z" } });
-    }
-    if (pathname === "/rest/v1/goals") {
-      return route.fulfill({ json: { calories: 2000, protein_g: 140, carbs_g: 220, fat_g: 65 } });
-    }
-    return route.fulfill({ json: [] });
-  });
-
-  await page.goto("/");
-  await page.getByPlaceholder("ejemplo@correo.cl").fill(user.email);
-  await page.getByPlaceholder("Tu contraseña").fill("contraseña-de-prueba");
-  await page.getByRole("button", { name: "Entrar" }).click();
-  await expect(page.getByRole("button", { name: "Añadir comida a este día" })).toBeVisible();
+  await openTestDiary(page);
 });
 
 test("busca una comida reciente y guarda una copia ajustada en el día y momento elegidos", async ({ page }) => {

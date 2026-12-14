@@ -1,7 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/services/supabase";
 import { useAuthStore } from "@/stores/useAuthStore";
-import { getDateKey, getWeekday } from "@/utils/dates";
+import { getDateKey } from "@/utils/dates";
+import { shiftDateKey } from "@/utils/progressStats";
 
 export interface DayStreakItem {
   date: string; // YYYY-MM-DD
@@ -21,8 +22,9 @@ export interface UserStreakData {
 export function useUserStreak() {
   const user = useAuthStore((state) => state.user);
 
+  const todayIso = getDateKey();
   return useQuery<UserStreakData>({
-    queryKey: ["userStreak", user?.id],
+    queryKey: ["userStreak", user?.id, todayIso],
     enabled: !!user?.id,
     queryFn: async ({ signal }): Promise<UserStreakData> => {
       if (!user) {
@@ -30,16 +32,14 @@ export function useUserStreak() {
       }
 
       // Consultamos los registros de los últimos 60 días para calcular racha
-      const today = new Date();
-      const past60Days = new Date();
-      past60Days.setDate(today.getDate() - 60);
+      const firstDate = shiftDateKey(todayIso, -59);
 
       const { data, error } = await supabase
         .from("v_daily_totals")
         .select("log_date, meal_count, total_calories")
         .eq("user_id", user.id)
-        .gte("log_date", getDateKey(past60Days))
-        .lte("log_date", getDateKey(today))
+        .gte("log_date", firstDate)
+        .lte("log_date", todayIso)
         .order("log_date", { ascending: false })
         .abortSignal(signal);
 
@@ -54,61 +54,27 @@ export function useUserStreak() {
         }
       });
 
-      const todayIso = getDateKey(today);
       const hasLoggedToday = loggedDatesSet.has(todayIso);
-
-      // 1. Calcular racha actual (hacia atrás desde hoy o ayer)
       let currentStreak = 0;
-      const checkDate = new Date(today);
-
-      if (!hasLoggedToday) {
-        // Si hoy no ha registrado todavía, verificamos si ayer sí registró
-        checkDate.setDate(checkDate.getDate() - 1);
-      }
-
-      while (true) {
-        const checkIso = getDateKey(checkDate);
-        if (loggedDatesSet.has(checkIso)) {
-          currentStreak++;
-          checkDate.setDate(checkDate.getDate() - 1);
-        } else {
-          break;
-        }
-      }
-
-      // 2. Calcular mejor racha histórica de los últimos 60 días
-      let bestStreak = currentStreak;
-      let tempStreak = 0;
-      const iterDate = new Date(today);
-      iterDate.setDate(iterDate.getDate() - 59);
-
-      for (let i = 0; i < 60; i++) {
-        const iso = getDateKey(iterDate);
-        if (loggedDatesSet.has(iso)) {
-          tempStreak++;
-          if (tempStreak > bestStreak) bestStreak = tempStreak;
-        } else {
-          tempStreak = 0;
-        }
-        iterDate.setDate(iterDate.getDate() + 1);
-      }
-
-      // 3. Generar últimos 7 días visuales
-      const dayLetters = ["D", "L", "M", "M", "J", "V", "S"];
+      let bestStreak = 0;
       const last7Days: DayStreakItem[] = [];
+      const labels = ["D", "L", "M", "X", "J", "V", "S"];
 
-      for (let i = 6; i >= 0; i--) {
-        const d = new Date(today);
-        d.setDate(today.getDate() - i);
-        const iso = getDateKey(d);
-        const weekdayIndex = getWeekday(d);
-
-        last7Days.push({
-          date: iso,
-          dayLabel: dayLetters[weekdayIndex],
-          hasLogged: loggedDatesSet.has(iso),
-          isToday: iso === todayIso,
-        });
+      for (let offset = -59; offset <= 0; offset++) {
+        const date = shiftDateKey(todayIso, offset);
+        const hasLogged = loggedDatesSet.has(date);
+        // Una racha que llega hasta ayer sigue activa durante todo el día de hoy.
+        if (hasLogged) currentStreak++;
+        else if (offset !== 0) currentStreak = 0;
+        bestStreak = Math.max(bestStreak, currentStreak);
+        if (offset >= -6) {
+          last7Days.push({
+            date,
+            dayLabel: labels[new Date(date + "T12:00:00Z").getUTCDay()],
+            hasLogged,
+            isToday: offset === 0,
+          });
+        }
       }
 
       // 4. Mensaje motivacional
@@ -117,7 +83,7 @@ export function useUserStreak() {
         if (hasLoggedToday) {
           motivationMessage = `¡Excelente! Racha activa de ${currentStreak} ${currentStreak === 1 ? "día" : "días"}.`;
         } else {
-          motivationMessage = `¡Registra tu comida de hoy para mantener tu racha de ${currentStreak} días!`;
+          motivationMessage = `¡Registra tu comida de hoy para mantener tu racha de ${currentStreak} ${currentStreak === 1 ? "día" : "días"}!`;
         }
       }
 

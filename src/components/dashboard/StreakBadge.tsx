@@ -13,6 +13,8 @@ export function StreakBadge({ onPress }: StreakBadgeProps) {
   const streak = data?.currentStreak ?? 0;
   const hasLoggedToday = data?.hasLoggedToday ?? false;
 
+  const duration = streak + (streak === 1 ? " día" : " días");
+
   return (
     <TouchableOpacity
       style={[
@@ -22,7 +24,7 @@ export function StreakBadge({ onPress }: StreakBadgeProps) {
       onPress={onPress}
       activeOpacity={0.8}
       accessibilityRole="button"
-      accessibilityLabel={`Racha de ${streak} días`}
+      accessibilityLabel={"Racha de " + duration + (streak && !hasLoggedToday ? " hasta ayer" : "")}
     >
       <View
         style={[
@@ -42,11 +44,7 @@ export function StreakBadge({ onPress }: StreakBadgeProps) {
           hasLoggedToday ? styles.labelActive : streak > 0 ? styles.labelPending : styles.labelZero,
         ]}
       >
-        {streak > 0
-          ? hasLoggedToday
-            ? `${streak} ${streak === 1 ? "día" : "días"}`
-            : `${streak}d · ⚠️ En juego`
-          : "0 días"}
+        {streak > 0 && !hasLoggedToday ? duration + " · Ayer" : duration}
       </Text>
     </TouchableOpacity>
   );

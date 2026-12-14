@@ -6,7 +6,7 @@ import { WaterPeriodStats } from "@/utils/qualityStats";
 
 interface WaterTrendCardProps {
   stats: WaterPeriodStats;
-  period: 7 | 30;
+  period: number;
 }
 
 export function WaterTrendCard({ stats, period }: WaterTrendCardProps) {
@@ -23,7 +23,7 @@ export function WaterTrendCard({ stats, period }: WaterTrendCardProps) {
     <View style={styles.card}>
       <View style={styles.header}>
         <View>
-          <Text style={styles.overline}>HIDRATACIÓN · {period} DÍAS</Text>
+          <Text style={styles.overline}>HIDRATACIÓN · {period} {period === 1 ? "DÍA" : "DÍAS"}</Text>
           <Text accessibilityRole="header" style={styles.title}>
             Tendencia de agua
           </Text>
@@ -104,14 +104,16 @@ export function WaterTrendCard({ stats, period }: WaterTrendCardProps) {
               );
             })}
           </View>
-          <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
-            {visibleDays.map((day, index) =>
-              !isCompact || index % 5 === 0 || index === visibleDays.length - 1 ? (
-                <Text key={day.date} style={[styles.barLabel, { textAlign: "center", width: isCompact ? 16 : "13%" }]}>
-                  {isCompact ? day.date.slice(8) : day.dayLabel}
-                </Text>
-              ) : null
-            )}
+          <View style={{ flexDirection: "row", gap: 4 }}>
+            {visibleDays.map((day, index) => (
+              <View key={day.date} style={{ flex: 1, alignItems: "center" }}>
+                {(!isCompact || index % 5 === 0 || index === visibleDays.length - 1) && (
+                  <Text style={[styles.barLabel, { textAlign: "center", width: isCompact ? 18 : "100%" }]}>
+                    {isCompact ? day.date.slice(8) : day.dayLabel}
+                  </Text>
+                )}
+              </View>
+            ))}
           </View>
         </View>
       )}
@@ -238,6 +240,7 @@ const styles = StyleSheet.create({
   },
   barTrack: {
     flex: 1,
+    maxWidth: 40,
     width: "100%",
     justifyContent: "flex-end",
     alignItems: "center",

@@ -2,7 +2,9 @@ import { DetailSection } from "@/components/common/DetailSection";
 import React, { useMemo, useState } from "react";
 import { View, Text, StyleSheet, ScrollView, RefreshControl, ActivityIndicator, Pressable } from "react-native";
 import { useRouter, useLocalSearchParams } from "expo-router";
-import { ArrowUpRight, CalendarDays, Download, Plus, TrendingUp, Flame, PieChart } from "lucide-react-native";
+import { ArrowUpRight, Download, TrendingUp, PieChart } from "lucide-react-native";
+import { ProgressSummary } from "@/components/charts/ProgressSummary";
+import { useChileToday } from "@/hooks/useChileToday";
 import { useWeeklyStats } from "@/hooks/useWeeklyStats";
 import { useQualityAndWaterStats } from "@/hooks/useQualityAndWaterStats";
 import { useDailyNutrition } from "@/hooks/useDailyNutrition";
@@ -15,7 +17,7 @@ import { WaterTrendCard } from "@/components/charts/WaterTrendCard";
 import { WarningStampsSummaryCard } from "@/components/charts/WarningStampsSummaryCard";
 import { PageHeading, StateCard, AppButton } from "@/components/common/AppUI";
 import { colors, layout, shadows } from "@/constants/colors";
-import { getDateKey, dateForMealRoute, APP_TIME_ZONE } from "@/utils/dates";
+import { dateForMealRoute, APP_TIME_ZONE } from "@/utils/dates";
 import { ProgressPeriod, ProgressMetric } from "@/utils/progressStats";
 import { computeMacroEnergySplit } from "@/utils/trendInsights";
 
@@ -39,11 +41,12 @@ export default function HistoryScreen() {
   const profile = useAuthStore((state) => state.profile);
   const [period, setPeriod] = useState<ProgressPeriod>(7);
   const [metric, setMetric] = useState<ProgressMetric>("calories");
-  const [selectedDate, setSelectedDate] = useState(getDateKey());
+  const todayKey = useChileToday();
+  const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const [showAllDays, setShowAllDays] = useState(false);
 
-  const { data, error, isLoading, refetch, isRefetching } = useWeeklyStats(period);
-  const { data: qualityData, refetch: refetchQuality } = useQualityAndWaterStats(period);
+  const { data, error, isLoading, refetch, isRefetching } = useWeeklyStats(period, todayKey);
+  const { data: qualityData, refetch: refetchQuality } = useQualityAndWaterStats(period, todayKey);
   const { data: today, refetch: refetchToday } = useDailyNutrition();
   const {
     stats: weightStats,
@@ -51,13 +54,14 @@ export default function HistoryScreen() {
     updateTargetWeight,
     isLoggingWeight,
     refetch: refetchWeight,
-  } = useWeightTracker(period === 7 ? 7 : 30);
+  } = useWeightTracker(period === 30 ? 30 : 7, data?.days[0]?.date, todayKey);
   const { data: streakData } = useUserStreak();
 
   const currentStreak = streakData?.currentStreak ?? 0;
+  const daysInPeriod = data?.days.length || 1;
   const activeMetric = metrics.find((item) => item.key === metric)!;
   const selected =
-    data?.days.find((day) => day.date === selectedDate) ||
+    data?.days.find((day) => day.date === (selectedDate ?? todayKey)) ||
     data?.days[data.days.length - 1];
   const loggedDays = data?.loggedDays || 0;
   const targets = today
@@ -94,20 +98,21 @@ export default function HistoryScreen() {
       }
     >
       <PageHeading
-        eyebrow="Cada registro cuenta"
+        eyebrow="Hábitos y tendencias"
         title="Tu progreso"
-        description="Descubre tus hábitos, sigue tu curva corporal y revisa cómo evoluciona tu alimentación."
+        description="Elige un período y toca un día para abrir tu diario."
       />
       <View style={styles.periodRow}>
         <View style={styles.segment}>
-          {([7, 30] as ProgressPeriod[]).map((value) => (
+          {(["week", 7, 30] as const).map((value) => (
             <Pressable
               key={value}
               accessibilityRole="button"
-              accessibilityLabel={`Últimos ${value} días`}
+              accessibilityLabel={value === "week" ? "Esta semana" : `Últimos ${value} días`}
               accessibilityState={{ selected: period === value }}
               onPress={() => {
                 setPeriod(value);
+                setSelectedDate(null);
                 setShowAllDays(false);
               }}
               aria-pressed={period === value}
@@ -116,18 +121,11 @@ export default function HistoryScreen() {
               <Text
                 style={[styles.periodText, period === value && styles.periodTextActive]}
               >
-                {value} días
+                {value === "week" ? "Esta semana" : value + " días"}
               </Text>
             </Pressable>
           ))}
         </View>
-        <Text style={styles.periodDate}>
-          {data?.days?.length
-            ? formatDate(data.days[0].date) +
-              " – " +
-              formatDate(data.days[data.days.length - 1].date)
-            : "Cargando periodo…"}
-        </Text>
       </View>
 
       {isLoading ? (
@@ -143,51 +141,16 @@ export default function HistoryScreen() {
         />
       ) : (
         <>
-          {/* Tarjeta de Constancia */}
-          <View style={styles.summary}>
-            <View style={styles.summaryHeader}>
-              <View style={styles.summaryTitleRow}>
-                <CalendarDays size={19} color={colors.mint} />
-                <Text style={styles.summaryOverline}>TU CONSTANCIA</Text>
-              </View>
-              {currentStreak > 0 && (
-                <View style={styles.streakPill}>
-                  <Flame size={13} color="#FB923C" fill="#FB923C" />
-                  <Text style={styles.streakPillText}>
-                    {currentStreak}{" "}
-                    {currentStreak === 1 ? "día seguido" : "días seguidos"}
-                  </Text>
-                </View>
-              )}
-            </View>
-            <View style={styles.summaryMetrics}>
-              <View style={styles.summaryMetric}>
-                <Text style={styles.summaryNumber}>
-                  {loggedDays}
-                  <Text style={styles.summaryDenominator}> / {period}</Text>
-                </Text>
-                <Text style={styles.summaryLabel}>días con registros</Text>
-              </View>
-              <View style={styles.summaryDivider} />
-              <View style={styles.summaryMetric}>
-                <Text style={styles.summaryNumber}>{data?.totalMeals || 0}</Text>
-                <Text style={styles.summaryLabel}>comidas guardadas</Text>
-              </View>
-            </View>
-            <View style={styles.consistencyTrack}>
-              <View
-                style={[
-                  styles.consistencyFill,
-                  { width: `${Math.min(100, (loggedDays / period) * 100)}%` },
-                ]}
-              />
-            </View>
-            <Text style={styles.summaryNote}>
-              {loggedDays
-                ? "Cada comida registrada te ayuda a entender mejor tu rutina."
-                : "Empieza con una comida. Tu progreso se construye día a día."}
-            </Text>
-          </View>
+          {data && (
+            <ProgressSummary
+              today={todayKey}
+              period={period}
+              stats={data}
+              currentStreak={currentStreak}
+              openDay={openDay}
+              addToday={() => router.push({ pathname: "/(tabs)/record", params: { date: todayKey } })}
+            />
+          )}
 
           <DetailSection key={section} initiallyOpen={section === "weight"} title="Peso y evolución" summary={weightStats?.latestWeightKg ? `${weightStats.latestWeightKg} kg · Ver curva o registrar peso` : "Registrar mi peso"}>
             <WeightTrendCard stats={weightStats} heightCm={profile?.height_cm}
@@ -198,11 +161,11 @@ export default function HistoryScreen() {
               <DetailSection title="Hidratación" summary={qualityData.water.loggedDays
                 ? `Promedio ${qualityData.water.avgMl} ml · Meta ${qualityData.water.targetMl.toLocaleString("es-CL")} ml`
                 : "Sin registros de agua"}>
-                <WaterTrendCard stats={qualityData.water} period={period} />
+                <WaterTrendCard stats={qualityData.water} period={daysInPeriod} />
               </DetailSection>
               <DetailSection title="Sellos nutricionales" summary={qualityData.stamps.totalItems
                 ? `${qualityData.stamps.totalItems} ${qualityData.stamps.totalItems === 1 ? "alimento analizado" : "alimentos analizados"} · Estimación` : "Sin datos"}>
-                <WarningStampsSummaryCard stats={qualityData.stamps} period={period} />
+                <WarningStampsSummaryCard stats={qualityData.stamps} period={daysInPeriod} />
               </DetailSection>
             </>
           )}
@@ -211,13 +174,8 @@ export default function HistoryScreen() {
           {loggedDays === 0 ? (
             <View style={styles.empty}>
               <StateCard
-                title="Tu historia empieza con una comida"
+                title="Sin comidas en este período"
                 message="Aquí aparecerán tus tendencias cuando guardes alimentos en este periodo."
-              />
-              <AppButton
-                title="Añadir alimentos"
-                onPress={() => router.push("/(tabs)/record")}
-                icon={<Plus size={18} color="white" />}
               />
             </View>
           ) : (
@@ -278,7 +236,7 @@ export default function HistoryScreen() {
                 target={targets?.[metric]}
                 color={activeMetric.color}
                 unit={activeMetric.unit}
-                selectedDate={selected?.date || getDateKey()}
+                selectedDate={selected?.date || todayKey}
                 onSelectDay={(day) => setSelectedDate(day.date)}
               />
 
@@ -289,7 +247,7 @@ export default function HistoryScreen() {
                     <View style={styles.selectedCopy}>
                       <Text style={styles.selectedOverline}>DÍA SELECCIONADO</Text>
                       <Text style={styles.dayTitle}>
-                        {selected.date === getDateKey()
+                        {selected.date === todayKey
                           ? "Hoy"
                           : selected.dayLabel + ", " + formatDate(selected.date)}
                       </Text>
@@ -373,7 +331,7 @@ export default function HistoryScreen() {
                   <PieChart size={16} color={colors.primary} />
                   <Text style={styles.splitTitle}>Balance calórico de tus macros</Text>
                 </View>
-                <Text style={styles.splitHint}>Promedio {period}d</Text>
+                <Text style={styles.splitHint}>Promedio {daysInPeriod}d</Text>
               </View>
               <View style={styles.splitBar}>
                 <View
@@ -511,7 +469,7 @@ export default function HistoryScreen() {
                 <View
                   style={[
                     styles.dateBadge,
-                    day.date === getDateKey() && {
+                    day.date === todayKey && {
                       backgroundColor: colors.primaryLight,
                     },
                   ]}
@@ -521,7 +479,7 @@ export default function HistoryScreen() {
                 </View>
                 <View style={styles.dayInfo}>
                   <Text style={styles.dayTitle}>
-                    {day.date === getDateKey() ? "Hoy" : formatDate(day.date)}
+                    {day.date === todayKey ? "Hoy" : formatDate(day.date)}
                   </Text>
                   <Text style={styles.dayDetail}>
                     {day.mealCount
@@ -541,7 +499,7 @@ export default function HistoryScreen() {
               </Pressable>
             ))}
           </View>
-          {period > 7 && (
+          {period === 30 && (
             <Pressable
               accessibilityRole="button"
               onPress={() => setShowAllDays((value) => !value)}
@@ -579,14 +537,7 @@ const styles = StyleSheet.create({
   content: { ...layout.page },
   loading: { paddingVertical: 60, alignItems: "center", gap: 16 },
   muted: { fontSize: 11, lineHeight: 16, color: colors.textSecondary },
-  periodRow: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 12,
-    marginBottom: 20,
-  },
+  periodRow: { marginBottom: 14 },
   segment: {
     flexDirection: "row",
     backgroundColor: colors.surfaceMuted,
@@ -596,75 +547,16 @@ const styles = StyleSheet.create({
     borderColor: colors.cardBorder,
   },
   periodButton: {
-    minHeight: 42,
-    paddingHorizontal: 22,
+    flex: 1,
+    alignItems: "center",
+    minHeight: 44,
+    paddingHorizontal: 2,
     justifyContent: "center",
     borderRadius: 11,
   },
   periodActive: { backgroundColor: colors.card, ...shadows.sm },
-  periodText: { color: colors.textSecondary, fontSize: 13, fontWeight: "600" },
+  periodText: { textAlign: "center", color: colors.textSecondary, fontSize: 13, fontWeight: "600" },
   periodTextActive: { color: colors.primaryDark, fontWeight: "800" },
-  periodDate: { color: colors.textSecondary, fontSize: 12, fontWeight: "600" },
-  summary: {
-    backgroundColor: colors.forest,
-    borderRadius: 24,
-    padding: 24,
-    marginBottom: 22,
-    ...shadows.card,
-  },
-  summaryHeader: {
-    flexWrap: "wrap",
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    marginBottom: 20,
-    gap: 8,
-  },
-  summaryTitleRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-  },
-  streakPill: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 5,
-    backgroundColor: "rgba(255, 255, 255, 0.14)",
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 10,
-  },
-  streakPillText: {
-    color: "#FED7AA",
-    fontSize: 11,
-    fontWeight: "700",
-  },
-  summaryOverline: {
-    color: "#CEE1D6",
-    fontSize: 10,
-    fontWeight: "700",
-    letterSpacing: 1.3,
-  },
-  summaryMetrics: { flexDirection: "row", alignItems: "center", gap: 24 },
-  summaryMetric: { flex: 1 },
-  summaryNumber: {
-    color: "white",
-    fontSize: 36,
-    fontWeight: "800",
-    letterSpacing: -1,
-  },
-  summaryDenominator: { fontSize: 18, color: "#BDDAC8", fontWeight: "400" },
-  summaryLabel: { fontSize: 12, color: "#CEE1D6", marginTop: 6 },
-  summaryDivider: { width: 1, height: 44, backgroundColor: "#426456" },
-  consistencyTrack: {
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: "#426456",
-    marginTop: 22,
-    overflow: "hidden",
-  },
-  consistencyFill: { height: "100%", backgroundColor: colors.mint, borderRadius: 3 },
-  summaryNote: { color: "#CEE1D6", fontSize: 11, lineHeight: 17, marginTop: 12 },
   empty: { marginBottom: 24 },
   chartCard: {
     backgroundColor: colors.card,

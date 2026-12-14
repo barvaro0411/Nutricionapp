@@ -12,11 +12,10 @@ import {
   WaterLogRow,
 } from "@/utils/qualityStats";
 
-export function useQualityAndWaterStats(period: ProgressPeriod = 7) {
+export function useQualityAndWaterStats(period: ProgressPeriod = 7, endDate = getDateKey()) {
   const user = useAuthStore((state) => state.user);
   const profile = useAuthStore((state) => state.profile);
   const { data: plan } = usePersonalPlan();
-  const endDate = getDateKey();
   const waterTargetMl = waterGoalMlFor(plan?.dailyGoals.waterMl, profile?.current_weight_kg);
 
   return useQuery({

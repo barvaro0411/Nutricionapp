@@ -1,6 +1,6 @@
 import { getDateKey } from "./dates";
 
-export type ProgressPeriod = 7 | 30;
+export type ProgressPeriod = 7 | 30 | "week";
 export type ProgressMetric = "calories" | "protein" | "carbs" | "fat";
 export interface DayStat {
   date: string;
@@ -26,15 +26,23 @@ export interface WeeklyStats {
   loggedDays: number;
 }
 
-// Shift calendar dates in UTC after resolving today in Chile. Device timezone
-// and daylight-saving transitions must not shift the displayed days.
+// Trabajar con fechas de calendario evita saltos de día al cambiar la hora en Chile.
+export function shiftDateKey(key: string, days: number) {
+  const date = new Date(key + "T12:00:00Z");
+  date.setUTCDate(date.getUTCDate() + days);
+  return date.toISOString().slice(0, 10);
+}
+
+// La semana completa se usa solo para el calendario. Las consultas terminan hoy.
+export function calendarWeek(today = getDateKey()) {
+  const weekday = new Date(today + "T12:00:00Z").getUTCDay();
+  const offset = (weekday + 6) % 7;
+  return Array.from({ length: 7 }, (_, index) => shiftDateKey(today, index - offset));
+}
+
 export function progressDateKeys(period: ProgressPeriod, endDate = getDateKey()) {
-  const end = new Date(`${endDate}T12:00:00Z`);
-  return Array.from({ length: period }, (_, index) => {
-    const date = new Date(end);
-    date.setUTCDate(end.getUTCDate() - period + 1 + index);
-    return date.toISOString().slice(0, 10);
-  });
+  if (period === "week") return calendarWeek(endDate).filter(key => key <= endDate);
+  return Array.from({ length: period }, (_, index) => shiftDateKey(endDate, 1 - period + index));
 }
 
 export function buildProgressStats(rows: DailyTotalsRow[], dates: string[]): WeeklyStats {

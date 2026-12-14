@@ -5,9 +5,8 @@ import { getDateKey } from "@/utils/dates";
 import { buildProgressStats, progressDateKeys, ProgressPeriod, DailyTotalsRow } from "@/utils/progressStats";
 export type { DayStat, WeeklyStats } from "@/utils/progressStats";
 
-export function useWeeklyStats(period: ProgressPeriod = 7) {
+export function useWeeklyStats(period: ProgressPeriod = 7, endDate = getDateKey()) {
   const user = useAuthStore(state => state.user);
-  const endDate = getDateKey();
   return useQuery({
     queryKey: ["weeklyStats", user?.id, period, endDate],
     enabled: !!user?.id,

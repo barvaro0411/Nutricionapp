@@ -8,21 +8,25 @@ import {
   saveTargetWeight,
 } from "@/services/weightService";
 
-export function useWeightTracker(maxPoints = 10) {
+export function useWeightTracker(maxPoints = 10, from?: string, through?: string) {
   const queryClient = useQueryClient();
   const user = useAuthStore((s) => s.user);
   const profile = useAuthStore((s) => s.profile);
   const userId = user?.id || "";
 
   const query = useQuery({
-    queryKey: ["weightTracker", userId, profile?.current_weight_kg, profile?.objective, maxPoints],
+    queryKey: ["weightTracker", userId, profile?.current_weight_kg, profile?.objective],
     enabled: !!userId,
     queryFn: async () => {
       const [entries, targetWeightKg] = await Promise.all([
-        getWeightHistory(userId, profile),
+        getWeightHistory(userId),
         getTargetWeight(userId, profile),
       ]);
-      return buildWeightTrendStats(entries, targetWeightKg, maxPoints);
+      return { entries, targetWeightKg };
+    },
+    select: ({ entries, targetWeightKg }) => {
+      const visible = entries.filter(({ date }) => (!from || date >= from) && (!through || date <= through));
+      return buildWeightTrendStats(visible, targetWeightKg, maxPoints);
     },
   });
 

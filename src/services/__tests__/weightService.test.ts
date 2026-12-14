@@ -6,6 +6,7 @@ import {
 } from "../weightService";
 
 const mockSelectOrderLimit = jest.fn();
+const mockOrder = jest.fn(() => ({ limit: mockSelectOrderLimit }));
 const mockUpsert = jest.fn();
 const mockProfileUpdateSingle = jest.fn();
 
@@ -32,9 +33,7 @@ jest.mock("@/services/supabase", () => ({
         return {
           select: jest.fn(() => ({
             eq: jest.fn(() => ({
-              order: jest.fn(() => ({
-                limit: mockSelectOrderLimit,
-              })),
+              order: mockOrder,
             })),
           })),
           upsert: mockUpsert,
@@ -80,7 +79,7 @@ describe("weightService", () => {
     });
     mockUpsert.mockResolvedValue({ error: null });
 
-    const history = await getWeightHistory("user-1", null);
+    const history = await getWeightHistory("user-1");
 
     expect(history).toEqual([
       {
@@ -103,8 +102,23 @@ describe("weightService", () => {
           logged_at: "2026-10-19T08:00:00.000Z",
         },
       ],
-      { onConflict: "user_id,logged_date" }
+      { onConflict: "user_id,logged_date", ignoreDuplicates: true }
     );
+  });
+
+  it("pide los últimos pesajes y no crea una medición al abrir un historial vacío", async () => {
+    mockSelectOrderLimit.mockResolvedValue({ data: [], error: null });
+    expect(await getWeightHistory("user-1")).toEqual([]);
+    expect(mockOrder).toHaveBeenCalledWith("logged_date", { ascending: false });
+    expect(mockUpsert).not.toHaveBeenCalled();
+  });
+
+  it("un fallo de lectura no causa escrituras sobre los datos remotos", async () => {
+    const cached = { date: "2026-12-01", weightKg: 73, loggedAt: "2026-12-01T12:00:00Z" };
+    mockStorageMap.set("weight_history_user-1", JSON.stringify([cached]));
+    mockSelectOrderLimit.mockResolvedValue({ data: null, error: { message: "offline" } });
+    expect(await getWeightHistory("user-1")).toEqual([cached]);
+    expect(mockUpsert).not.toHaveBeenCalled();
   });
 
   it("registra un nuevo peso en local y hace upsert en weight_logs y profiles", async () => {

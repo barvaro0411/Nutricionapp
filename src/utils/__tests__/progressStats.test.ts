@@ -1,4 +1,4 @@
-import { buildProgressStats, progressDateKeys, DailyTotalsRow } from "../progressStats";
+import { buildProgressStats, calendarWeek, progressDateKeys, DailyTotalsRow } from "../progressStats";
 import { getDateKey } from "../dates";
 
 const row = (date: string, calories: number | string, meals = 1): DailyTotalsRow => ({
@@ -49,4 +49,29 @@ test("out-of-period records and invalid nutrient values cannot distort totals", 
   expect(stats.totalMeals).toBe(1);
   expect(stats.averages.calories).toBe(0);
   expect(stats.days[6].protein).toBe(20.5);
+});
+
+test("el lunes excluye el registro anterior solo al elegir la semana calendario", () => {
+  const rows = [row("2026-12-11", 300), row("2026-12-15", 500)];
+  const monday = "2026-12-14";
+  const week = buildProgressStats(rows, progressDateKeys("week", monday));
+  expect(week.days.map(day => day.date)).toEqual([monday]);
+  expect(week.loggedDays).toBe(0);
+  expect(week.totalMeals).toBe(0);
+  expect(buildProgressStats(rows, progressDateKeys(7, monday)).loggedDays).toBe(1);
+  expect(calendarWeek(monday)[6]).toBe("2026-12-20");
+});
+
+test("cada semana empieza el lunes aun cuando cambia el año", () => {
+  expect(progressDateKeys("week", "2027-01-01")).toEqual([
+    "2026-12-28", "2026-12-29", "2026-12-30", "2026-12-31", "2027-01-01",
+  ]);
+  expect(progressDateKeys("week", "2027-01-03")).toEqual(calendarWeek("2026-12-28"));
+});
+
+test("la medianoche chilena define el cambio de semana durante el ajuste de hora", () => {
+  const before = getDateKey(new Date("2026-09-07T02:59:59Z"));
+  const after = getDateKey(new Date("2026-09-07T03:00:00Z"));
+  expect(progressDateKeys("week", before)).toHaveLength(7);
+  expect(progressDateKeys("week", after)).toEqual(["2026-09-07"]);
 });

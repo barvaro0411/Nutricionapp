@@ -95,16 +95,20 @@ export function WeightTrendCard({
   );
 
   const openWeighModal = () => {
-    setWeightInput(latestWeight ? String(latestWeight) : "70");
+    setWeightInput(latestWeight ? String(latestWeight).replace(".", ",") : "");
     setTargetInput(targetWeight ? String(targetWeight) : "");
     setErrorMsg(null);
     setShowModal(true);
   };
 
   const adjustWeightStep = (delta: number) => {
-    const current = parseDecimal(weightInput) || latestWeight || 70;
+    const current = parseDecimal(weightInput);
+    if (!Number.isFinite(current) || current <= 0) {
+      setErrorMsg("Ingresa tu peso antes de ajustarlo.");
+      return;
+    }
     const next = Math.max(30, Math.min(300, Math.round((current + delta) * 10) / 10));
-    setWeightInput(String(next));
+    setWeightInput(String(next).replace(".", ","));
     setErrorMsg(null);
   };
 
@@ -340,16 +344,16 @@ export function WeightTrendCard({
                 },
               ]}
             >
-              {deltaKg > 0 ? `+${deltaKg}` : `${deltaKg}`}
-              <Text style={styles.kpiUnit}> kg</Text>
+              {firstMeasurement ? "—" : deltaKg > 0 ? `+${deltaKg}` : `${deltaKg}`}
+              {!firstMeasurement && <Text style={styles.kpiUnit}> kg</Text>}
             </Text>
           </View>
           <Text style={styles.kpiSub}>
             {weeklyRate !== null
               ? `${weeklyRate > 0 ? "+" : ""}${weeklyRate} kg/sem`
               : points.length === 1
-              ? "Primer registro"
-              : "Sin cambios"}
+              ? "Un registro"
+              : points.length ? "Sin cambios" : "Sin registros"}
           </Text>
         </View>
 
@@ -640,9 +644,9 @@ export function WeightTrendCard({
         >
           <Sparkles size={18} color={colors.primary} />
           <View style={{ flex: 1 }}>
-            <Text style={styles.emptyTitle}>Comienza tu curva corporal</Text>
+            <Text style={styles.emptyTitle}>Sin pesajes en este período</Text>
             <Text style={styles.emptyText}>
-              Registra tu primer pesaje para visualizar tu evolución, ritmo semanal e IMC hacia tu meta.
+              Registra tu peso de hoy o elige un período más amplio para ver tu evolución.
             </Text>
           </View>
         </Pressable>
@@ -690,7 +694,7 @@ export function WeightTrendCard({
                     setErrorMsg(null);
                   }}
                   keyboardType="decimal-pad"
-                  placeholder="70.0"
+                  placeholder="Ej. 70,5"
                   placeholderTextColor={colors.textMuted}
                   accessibilityLabel="Peso en kilogramos"
                 />

@@ -110,27 +110,26 @@ function mergeWeightEntries(localEntries: WeightEntry[], remoteEntries: WeightEn
   return Array.from(byDate.values()).sort((a, b) => a.date.localeCompare(b.date));
 }
 
-export async function getWeightHistory(
-  userId: string,
-  profile?: ProfileRow | null
-): Promise<WeightEntry[]> {
+export async function getWeightHistory(userId: string): Promise<WeightEntry[]> {
   if (!userId) return [];
 
   const raw = await readLocalString(historyStorageKey(userId));
   const localEntries = parseLocalEntries(raw);
   let remoteEntries: WeightEntry[] = [];
   const remoteDates = new Set<string>();
+  let fetched = false;
 
   try {
     const query = supabase
       .from("weight_logs")
       .select("logged_date, weight_kg, logged_at")
       .eq("user_id", userId)
-      .order("logged_date", { ascending: true })
+      .order("logged_date", { ascending: false })
       .limit(90);
 
     const { data, error } = await query;
     if (!error && Array.isArray(data)) {
+      fetched = true;
       remoteEntries = data
         .map((row) => ({
           date: String(row.logged_date),
@@ -147,11 +146,11 @@ export async function getWeightHistory(
     // Offline or weight_logs table not reachable; fall back to local cache
   }
 
-  let entries = mergeWeightEntries(localEntries, remoteEntries);
+  const entries = mergeWeightEntries(localEntries, remoteEntries);
 
   // Sincronizar entradas locales pendientes hacia weight_logs en segundo plano
   const unsyncedLocal = localEntries.filter((e) => !remoteDates.has(e.date));
-  if (unsyncedLocal.length > 0) {
+  if (fetched && unsyncedLocal.length > 0) {
     try {
       await supabase.from("weight_logs").upsert(
         unsyncedLocal.map((e) => ({
@@ -160,43 +159,15 @@ export async function getWeightHistory(
           weight_kg: e.weightKg,
           logged_at: e.loggedAt,
         })),
-        { onConflict: "user_id,logged_date" }
+        { onConflict: "user_id,logged_date", ignoreDuplicates: true }
       );
     } catch {
       // Ignorar si no hay conectividad
     }
   }
 
-  // Si aún no hay historial pero el perfil tiene current_weight_kg, inicializar con el peso del perfil
-  const profileWeight = Number(profile?.current_weight_kg);
-  if (entries.length === 0 && Number.isFinite(profileWeight) && profileWeight >= 30 && profileWeight <= 300) {
-    const initialDate = profile?.updated_at
-      ? getDateKey(new Date(profile.updated_at))
-      : getDateKey();
-    const initialLoggedAt = profile?.updated_at || new Date().toISOString();
-    const initialWeight = Math.round(profileWeight * 10) / 10;
-    entries = [
-      {
-        date: initialDate,
-        weightKg: initialWeight,
-        loggedAt: initialLoggedAt,
-      },
-    ];
-    await writeLocalString(historyStorageKey(userId), JSON.stringify(entries));
-    try {
-      await supabase.from("weight_logs").upsert(
-        {
-          user_id: userId,
-          logged_date: initialDate,
-          weight_kg: initialWeight,
-          logged_at: initialLoggedAt,
-        },
-        { onConflict: "user_id,logged_date" }
-      );
-    } catch {
-      // Offline fallback
-    }
-  } else if (entries.length > 0) {
+  // El peso del perfil no tiene una fecha de medición. Solo mostrar pesajes reales.
+  if (entries.length > 0) {
     await writeLocalString(historyStorageKey(userId), JSON.stringify(entries));
   }
 

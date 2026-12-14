@@ -1,6 +1,7 @@
 import { invalidateMealQueries } from "@/utils/invalidateMealQueries";
 import { useMealReviewStore } from "@/stores/useMealReviewStore";
 import { useQuickLogStore } from "@/stores/useQuickLogStore";
+import { useChileToday } from "@/hooks/useChileToday";
 import { usePersonalPlan } from "@/hooks/usePersonalPlan";
 import {
   getDateKey,
@@ -85,7 +86,8 @@ export default function DashboardScreen() {
   const profile = useAuthStore((state) => state.profile);
   const { isDark, toggleDark } = useThemeStore();
   const queryClient = useQueryClient();
-  const selectedDate = useMemo(() => dateForMealRoute(params.date), [params.date]);
+  const todayKey = useChileToday();
+  const selectedDate = useMemo(() => dateForMealRoute(params.date ?? todayKey), [params.date, todayKey]);
   const setSelectedDate = (date: Date) => router.setParams({ date: getDateKey(date) });
   const { data: personalPlan } = usePersonalPlan();
   const { data: yesterdayMeals } = useYesterdayMeals(selectedDate);
@@ -133,7 +135,7 @@ export default function DashboardScreen() {
     );
   }, [data?.goal, burnedCalories]);
 
-  const isToday = getDateKey(selectedDate) === getDateKey(new Date());
+  const isToday = getDateKey(selectedDate) === todayKey;
 
   const changeDay = (delta: number) => {
     const next = new Date(`${getDateKey(selectedDate)}T12:00:00Z`);
@@ -551,11 +553,7 @@ export default function DashboardScreen() {
             visible={showStreakModal}
             onClose={() => setShowStreakModal(false)}
             onLogMealPress={() => {
-              beginMeal();
-              router.push({
-                pathname: "/meal/camera",
-                params: { suggestedMealType: "almuerzo" },
-              });
+              router.push({ pathname: "/(tabs)/record", params: { date: getDateKey() } });
             }}
           />
         )}
