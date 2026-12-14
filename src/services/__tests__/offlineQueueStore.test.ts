@@ -63,6 +63,8 @@ describe("offlineQueueStore & offlineService", () => {
       expect(mutation.method).toBe("POST");
       expect(mutation.url).toContain("/rest/v1/water_logs");
       expect(mutation.headers.Authorization).toBe("Bearer test-token-456");
+      expect(mutation.body.id).toBe("water-1");
+      expect(mutation.headers.Prefer).toContain("resolution=ignore-duplicates");
       expect(mutation.body.amount_ml).toBe(500);
       expect(mutation.body.user_id).toBe("user-abc");
       expect(mutation.tag).toBe("water");

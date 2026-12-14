@@ -9,11 +9,14 @@ import {
   ScrollView,
   ActivityIndicator,
   TextInput,
-  Alert,
 } from "react-native";
 import { useRouter } from "expo-router";
 import { useFavoriteMeals, FavoriteMealWithItems } from "@/hooks/useFavoriteMeals";
-import { useMealReviewStore } from "@/stores/useMealReviewStore";
+import { Search, X, Star, History } from "lucide-react-native";
+import { RecentMealsList } from "./RecentMealsList";
+import { normalizeMealSearch } from "@/utils/recentMeals";
+import { formatQuantityDisplay } from "@/utils/liquidUnits";
+import { FavoriteComboInput, useMealReviewStore } from "@/stores/useMealReviewStore";
 import { colors } from "@/constants/colors";
 import { MealType } from "@/types/meal";
 
@@ -21,7 +24,7 @@ interface FavoritesModalProps {
   visible: boolean;
   onClose: () => void;
   mealType?: MealType;
-  onSelectCombo?: (fav: FavoriteMealWithItems) => void;
+  onSelectCombo?: (fav: FavoriteComboInput) => void;
 }
 
 type FilterType = "all" | "combos" | "singles";
@@ -35,6 +38,8 @@ export function FavoritesModal({
   const router = useRouter();
   const {
     favorites,
+    error,
+    refetchFavorites,
     isLoading,
     logFavoriteMeal,
     isLoggingFavorite,
@@ -42,6 +47,7 @@ export function FavoritesModal({
   } = useFavoriteMeals();
   const { loadFavoriteCombo } = useMealReviewStore();
 
+  const [recent, setRecent] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [activeFilter, setActiveFilter] = useState<FilterType>("all");
 
@@ -62,10 +68,10 @@ export function FavoritesModal({
 
       // Filtro de texto
       if (!searchQuery.trim()) return true;
-      const q = searchQuery.toLowerCase().trim();
-      const inTitle = fav.title.toLowerCase().includes(q);
+      const q = normalizeMealSearch(searchQuery);
+      const inTitle = normalizeMealSearch(fav.title).includes(q);
       const inItems = fav.items.some((i) =>
-        i.food_name.toLowerCase().includes(q)
+        normalizeMealSearch(i.food_name).includes(q)
       );
       return inTitle || inItems;
     });
@@ -83,7 +89,7 @@ export function FavoritesModal({
   };
 
   // Cargar combo en el review store para editarlo antes de guardar
-  const handleLoadAndEdit = (fav: FavoriteMealWithItems) => {
+  const handleLoadAndEdit = (fav: FavoriteComboInput) => {
     if (onSelectCombo) {
       onSelectCombo(fav);
       onClose();
@@ -96,7 +102,7 @@ export function FavoritesModal({
 
   // Confirmar eliminación
   const handleDelete = (fav: FavoriteMealWithItems) => {
-    Alert.alert(
+    showAlert(
       "Eliminar de favoritas",
       `¿Deseas quitar "${fav.title}" de tus comidas frecuentes?`,
       [
@@ -123,28 +129,53 @@ export function FavoritesModal({
           {/* Header */}
           <View style={styles.header}>
             <View style={styles.titleRow}>
-              <Text style={styles.title}>⭐ Mis Comidas Frecuentes</Text>
+              <Text style={styles.title}>Comidas frecuentes</Text>
               <TouchableOpacity
                 accessibilityRole="button"
                 accessibilityLabel="Cerrar comidas frecuentes"
                 onPress={onClose}
                 style={styles.closeBtn}
               >
-                <Text style={styles.closeBtnText}>✕</Text>
+                <X size={20} color={colors.textSecondary} />
               </TouchableOpacity>
             </View>
             <Text style={styles.subtitle}>
-              Registra en un solo toque o carga combos completos para editarlos.
+              {onSelectCombo ? "Elige una comida para añadirla al registro." : recent
+                ? "Elige entre tus últimas 30 comidas y ajusta las porciones antes de guardar."
+                : "Guarda en un toque o revisa las porciones primero."}
             </Text>
           </View>
 
-          {/* Buscador */}
-          {favorites.length > 0 && (
+          <View style={styles.tabs}>
+            {[false, true].map((isRecent) => {
+              const Icon = isRecent ? History : Star;
+              const active = isRecent === recent;
+              return (
+                <TouchableOpacity
+                  key={String(isRecent)}
+                  accessibilityRole="tab"
+                  accessibilityState={{ selected: active }}
+                  style={[styles.tab, active && styles.activeTab]}
+                  onPress={() => {
+                    setRecent(isRecent);
+                    setSearchQuery("");
+                  }}
+                >
+                  <Icon size={16} color={active ? colors.primaryDark : colors.textSecondary} />
+                  <Text style={[styles.tabText, active && styles.filterPillTextActive]}>
+                    {isRecent ? "Recientes" : "Favoritas"}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+          {(recent || favorites.length > 0) && (
             <View style={styles.searchContainer}>
-              <Text style={styles.searchIcon}>🔍</Text>
+              <Search size={17} color={colors.textSecondary} style={styles.searchIcon} />
               <TextInput
                 style={styles.searchInput}
-                placeholder="Buscar por comida o ingredientes..."
+                placeholder="Buscar por alimento"
+                accessibilityLabel="Buscar por alimento"
                 placeholderTextColor={colors.textMuted}
                 value={searchQuery}
                 onChangeText={setSearchQuery}
@@ -153,8 +184,7 @@ export function FavoritesModal({
             </View>
           )}
 
-          {/* Filtros de Tipo */}
-          {favorites.length > 0 && (
+          {!recent && favorites.length > 0 && (
             <View style={styles.filterPillsRow}>
               <TouchableOpacity
                 style={[
@@ -185,7 +215,7 @@ export function FavoritesModal({
                     activeFilter === "combos" && styles.filterPillTextActive,
                   ]}
                 >
-                  🍱 Combos ({combosCount})
+                  Combos ({combosCount})
                 </Text>
               </TouchableOpacity>
               <TouchableOpacity
@@ -201,20 +231,27 @@ export function FavoritesModal({
                     activeFilter === "singles" && styles.filterPillTextActive,
                   ]}
                 >
-                  🍎 Individuales ({singlesCount})
+                  Individuales ({singlesCount})
                 </Text>
               </TouchableOpacity>
             </View>
           )}
 
-          {isLoading ? (
+          {recent ? (
+            <RecentMealsList search={searchQuery} onPick={handleLoadAndEdit} />
+          ) : isLoading ? (
             <ActivityIndicator color={colors.primary} style={{ marginVertical: 30 }} />
+          ) : error ? (
+            <TouchableOpacity accessibilityRole="button" style={styles.emptyContainer} onPress={() => void refetchFavorites()}>
+              <Text style={styles.emptyTitle}>No pudimos cargar tus favoritas</Text>
+              <Text style={styles.tabText}>Reintentar</Text>
+            </TouchableOpacity>
           ) : favorites.length === 0 ? (
             <View style={styles.emptyContainer}>
               <Text style={styles.emptyIcon}>🍽️</Text>
               <Text style={styles.emptyTitle}>Aún no tienes comidas favoritas</Text>
               <Text style={styles.emptyDesc}>
-                Cuando confirmes una comida o combo que repites a menudo, toca "⭐ Guardar como favorita" para registrarlo en segundos.
+                Guarda una favorita desde el diario o entra a Recientes para repetir una comida.
               </Text>
             </View>
           ) : filteredFavorites.length === 0 ? (
@@ -226,7 +263,7 @@ export function FavoritesModal({
               </Text>
             </View>
           ) : (
-            <ScrollView style={styles.list} showsVerticalScrollIndicator={false}>
+            <ScrollView keyboardShouldPersistTaps="handled" style={styles.list} showsVerticalScrollIndicator={false}>
               {filteredFavorites.map((fav) => {
                 const isCombo = fav.items.length > 1;
                 return (
@@ -274,7 +311,7 @@ export function FavoritesModal({
                         {fav.items
                           .map(
                             (i) =>
-                              `${i.food_name} (${Math.round(i.grams)}${i.unit || "g"})`
+                              `${i.food_name} (${formatQuantityDisplay(i.grams, i.unit || "g")})`
                           )
                           .join(" • ")}
                       </Text>
@@ -297,17 +334,17 @@ export function FavoritesModal({
                         accessibilityRole="button"
                         accessibilityLabel={`Cargar y editar ${fav.title}`}
                       >
-                        <Text style={styles.editComboBtnText}>✏️ Cargar y editar</Text>
+                        <Text style={styles.editComboBtnText}>{onSelectCombo ? "Añadir al registro" : "Cargar y editar"}</Text>
                       </TouchableOpacity>
-                      <TouchableOpacity
+                      {!onSelectCombo && <TouchableOpacity
                         style={styles.directLogBtn}
                         onPress={() => handleSelectFavorite(fav)}
                         disabled={isLoggingFavorite}
                         accessibilityRole="button"
                         accessibilityLabel={`Registrar directo ${fav.title}`}
                       >
-                        <Text style={styles.directLogBtnText}>⚡ 1 Toque</Text>
-                      </TouchableOpacity>
+                        <Text style={styles.directLogBtnText}>Registrar</Text>
+                      </TouchableOpacity>}
                     </View>
                   </View>
                 );
@@ -334,11 +371,15 @@ const styles = StyleSheet.create({
     justifyContent: "flex-end",
   },
   sheet: {
+    width: "100%",
+    alignSelf: "center",
+    maxWidth: 580,
     backgroundColor: colors.card,
     borderTopLeftRadius: 28,
     borderTopRightRadius: 28,
     padding: 22,
-    maxHeight: "85%",
+    maxHeight: "90%",
+    height: 660,
   },
   header: {
     marginBottom: 12,
@@ -349,18 +390,16 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   title: {
+    flexShrink: 1,
     fontSize: 20,
     fontWeight: "800",
     color: colors.text,
   },
-  closeBtn: {
-    padding: 6,
-  },
-  closeBtnText: {
-    fontSize: 18,
-    fontWeight: "700",
-    color: colors.textMuted,
-  },
+  closeBtn: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
+  tabs: { flexDirection: "row", padding: 4, backgroundColor: colors.background, borderRadius: 14, marginBottom: 12 },
+  tab: { flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, minHeight: 44, borderRadius: 10 },
+  activeTab: { backgroundColor: colors.primaryLight },
+  tabText: { fontSize: 14, fontWeight: "600", color: colors.textSecondary },
   subtitle: {
     fontSize: 13,
     color: colors.textSecondary,
@@ -379,23 +418,24 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   searchIcon: {
-    fontSize: 14,
     marginRight: 8,
   },
   searchInput: {
     flex: 1,
-    fontSize: 13,
+    minHeight: 28,
+    fontSize: 16,
     color: colors.text,
     padding: 0,
   },
   filterPillsRow: {
+    flexWrap: "wrap",
     flexDirection: "row",
     gap: 8,
     marginBottom: 14,
   },
   filterPill: {
-    paddingVertical: 6,
-    paddingHorizontal: 12,
+    paddingVertical: 9,
+    paddingHorizontal: 8,
     borderRadius: 20,
     backgroundColor: colors.background,
     borderWidth: 1,
@@ -486,7 +526,10 @@ const styles = StyleSheet.create({
     color: colors.primaryDark,
   },
   deleteBtn: {
-    padding: 2,
+    alignItems: "center",
+    justifyContent: "center",
+    width: 40,
+    height: 40,
   },
   deleteBtnText: {
     fontSize: 14,
@@ -503,6 +546,8 @@ const styles = StyleSheet.create({
     lineHeight: 16,
   },
   macrosRow: {
+    flexWrap: "wrap",
+    gap: 4,
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
@@ -522,6 +567,8 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   editComboBtn: {
+    minHeight: 44,
+    justifyContent: "center",
     flex: 1,
     backgroundColor: colors.card,
     borderWidth: 1,
@@ -536,6 +583,8 @@ const styles = StyleSheet.create({
     color: colors.primaryDark,
   },
   directLogBtn: {
+    minHeight: 44,
+    justifyContent: "center",
     flex: 1,
     backgroundColor: colors.primary,
     borderRadius: 10,

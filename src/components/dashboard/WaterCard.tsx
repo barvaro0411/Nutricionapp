@@ -1,14 +1,15 @@
-import React from "react";
-import { View, Text, StyleSheet, TouchableOpacity, ActivityIndicator } from "react-native";
-import { Droplets, Plus, GlassWater, RotateCcw } from "lucide-react-native";
+import React, { useRef, useState } from "react";
+import { View, Text, TextInput, StyleSheet, TouchableOpacity, ActivityIndicator } from "react-native";
+import { Droplets, Plus, RotateCcw, X } from "lucide-react-native";
 import { colors, shadows } from "@/constants/colors";
 
 interface WaterCardProps {
   totalMl: number;
   targetMl: number;
-  onAddWater: (amount: number) => void;
+  isToday: boolean;
+  onAddWater: (amount: number) => Promise<boolean>;
   onRemoveWater?: () => void;
-  canRemoveWater?: boolean;
+  lastAmountMl?: number;
   loading?: boolean;
 }
 
@@ -17,13 +18,33 @@ export function WaterCard({
   targetMl,
   onAddWater,
   onRemoveWater,
-  canRemoveWater,
+  lastAmountMl,
+  isToday,
   loading,
 }: WaterCardProps) {
   const safeTarget = targetMl || 2000;
   const progressPct = Math.min(100, Math.round((totalMl / safeTarget) * 100));
 
-  const isAfternoonRisk = new Date().getHours() >= 15 && progressPct < 50;
+  const [custom, setCustom] = useState(false);
+  const [draft, setDraft] = useState("");
+  const submitting = useRef(false);
+  const amount = /^\d+$/.test(draft.trim()) ? Number(draft) : 0;
+  const valid = amount > 0 && amount <= 5000;
+
+  const add = async (ml: number) => {
+    if (loading || submitting.current) return;
+    submitting.current = true;
+    try {
+      if (await onAddWater(ml)) {
+        setCustom(false);
+        setDraft("");
+      }
+    } finally {
+      submitting.current = false;
+    }
+  };
+
+  const isAfternoonRisk = isToday && new Date().getHours() >= 15 && progressPct < 50;
 
   return (
     <View style={styles.card}>
@@ -42,18 +63,18 @@ export function WaterCard({
         </View>
 
         <View style={styles.headerRight}>
-          {canRemoveWater && onRemoveWater && (
+          {!!lastAmountMl && onRemoveWater && (
             <TouchableOpacity
               style={styles.undoBtn}
               onPress={onRemoveWater}
               disabled={loading}
               activeOpacity={0.7}
               accessibilityRole="button"
-              accessibilityLabel="Restar 250 ml de agua"
-              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              accessibilityLabel={"Deshacer último registro de " + lastAmountMl + " ml de agua"}
+              hitSlop={{ top: 5, bottom: 5, left: 4, right: 4 }}
             >
               <RotateCcw size={12} color={colors.textSecondary} />
-              <Text style={styles.undoText}>-250 ml</Text>
+              <Text style={styles.undoText}>−{lastAmountMl} ml</Text>
             </TouchableOpacity>
           )}
           <View style={[styles.pctBadge, isAfternoonRisk && styles.pctBadgeWarning]}>
@@ -70,7 +91,7 @@ export function WaterCard({
               ? "Meta de agua alcanzada"
               : isAfternoonRisk
               ? "⚠️ Hidratación baja esta tarde"
-              : "Un vaso a la vez"}
+              : isToday ? "Un vaso a la vez" : "Total del día"}
           </Text>
           <Text style={styles.waterDescription}>
             {totalMl >= safeTarget
@@ -99,59 +120,69 @@ export function WaterCard({
         </View>
       </View>
 
-      {/* Botones de acción rápida con estética moderna */}
       <View style={styles.actionsRow}>
+        {[250, 500, 750].map((ml, index) => (
+          <TouchableOpacity
+            key={ml}
+            style={styles.pillBtn}
+            onPress={() => void add(ml)}
+            disabled={loading}
+            accessibilityRole="button"
+            accessibilityLabel={"Añadir " + ml + " ml de agua"}
+          >
+            <Text style={styles.pillText}>+{ml} ml</Text>
+            <Text style={styles.pillSubtext}>{["Vaso", "Botella", "Shaker"][index]}</Text>
+          </TouchableOpacity>
+        ))}
         <TouchableOpacity
-          style={styles.pillBtn}
-          onPress={() => onAddWater(250)}
+          style={[styles.pillBtn, custom && { borderColor: colors.water }]}
+          onPress={() => setCustom(!custom)}
           disabled={loading}
-          activeOpacity={0.7}
           accessibilityRole="button"
-          accessibilityLabel="Añadir 250 ml de agua (un vaso)"
+          accessibilityState={{ expanded: custom }}
+          accessibilityLabel="Otra cantidad de agua"
         >
-          <GlassWater size={15} color={colors.water} />
-          <View>
-            <Text style={styles.pillText}>+250 ml</Text>
-            <Text style={styles.pillSubtext}>Vaso</Text>
-          </View>
+          {loading ? <ActivityIndicator size="small" color={colors.water} /> : (
+            <>
+              {custom ? <X size={15} color={colors.water} /> : <Plus size={15} color={colors.water} />}
+              <Text style={styles.pillSubtext}>{custom ? "Cerrar" : "Otra"}</Text>
+            </>
+          )}
         </TouchableOpacity>
-
-        <TouchableOpacity
-          style={styles.pillBtn}
-          onPress={() => onAddWater(500)}
-          disabled={loading}
-          activeOpacity={0.7}
-          accessibilityRole="button"
-          accessibilityLabel="Añadir 500 ml de agua (botella)"
-        >
-          <Plus size={15} color={colors.water} />
-          <View>
-            <Text style={styles.pillText}>+500 ml</Text>
-            <Text style={styles.pillSubtext}>Botella</Text>
-          </View>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={styles.pillBtn}
-          onPress={() => onAddWater(750)}
-          disabled={loading}
-          activeOpacity={0.7}
-          accessibilityRole="button"
-          accessibilityLabel="Añadir 750 ml de agua (shaker o botilito)"
-        >
-          <Droplets size={15} color={colors.water} />
-          <View>
-            <Text style={styles.pillText}>+750 ml</Text>
-            <Text style={styles.pillSubtext}>Shaker</Text>
-          </View>
-        </TouchableOpacity>
-
-        {loading && (
-          <View style={styles.loadingWrap}>
-            <ActivityIndicator size="small" color={colors.water} />
-          </View>
-        )}
       </View>
+      {custom && (
+        <View style={styles.customArea}>
+          <View style={styles.actionsRow}>
+            <View style={styles.inputWrap}>
+              <TextInput
+                accessibilityLabel="Cantidad de agua en mililitros"
+                value={draft}
+                onChangeText={setDraft}
+                inputMode="numeric"
+                keyboardType="number-pad"
+                placeholder="Ej. 330"
+                placeholderTextColor={colors.textMuted}
+                style={styles.input}
+                editable={!loading}
+                onSubmitEditing={() => valid && void add(amount)}
+              />
+              <Text style={styles.pillText}>ml</Text>
+            </View>
+            <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityLabel="Añadir cantidad de agua"
+              style={[styles.submit, (!valid || loading) && { opacity: 0.45 }]}
+              disabled={!valid || loading}
+              onPress={() => void add(amount)}
+            >
+              <Text style={styles.submitText}>Añadir</Text>
+            </TouchableOpacity>
+          </View>
+          {!!draft && !valid && (
+            <Text accessibilityRole="alert" style={styles.error}>Ingresa un número entero de 1 a 5000 ml.</Text>
+          )}
+        </View>
+      )}
     </View>
   );
 }
@@ -189,6 +220,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 4,
     paddingHorizontal: 8,
+    minHeight: 34,
     paddingVertical: 5,
     borderRadius: 8,
     backgroundColor: colors.surfaceMuted,
@@ -277,40 +309,27 @@ const styles = StyleSheet.create({
     backgroundColor: colors.water,
     borderRadius: 3,
   },
-  actionsRow: {
-    flexDirection: "row",
-    gap: 8,
-    alignItems: "center",
-    flexWrap: "wrap",
-  },
+  actionsRow: { flexDirection: "row", gap: 6, alignItems: "center", flexWrap: "wrap" },
   pillBtn: {
-    flex: 1,
-    minWidth: 96,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    paddingVertical: 10,
-    paddingHorizontal: 10,
-    minHeight: 48,
-    borderRadius: 14,
-    backgroundColor: colors.waterLight,
-    borderWidth: 1,
-    borderColor: colors.waterTrack,
-    gap: 8,
+    flex: 1, minWidth: 55, alignItems: "center", justifyContent: "center",
+    minHeight: 50, borderRadius: 12, backgroundColor: colors.waterLight,
+    borderWidth: 1, borderColor: colors.waterTrack, gap: 2,
   },
-  pillText: {
-    fontSize: 12,
-    fontWeight: "700",
-    color: colors.text,
+  pillText: { fontSize: 12, fontWeight: "700", color: colors.text },
+  pillSubtext: { fontSize: 11, fontWeight: "500", color: colors.textSecondary },
+  customArea: { marginTop: 10, gap: 6 },
+  inputWrap: {
+    flexDirection: "row", alignItems: "center", gap: 6, flex: 1,
+    borderWidth: 1, borderColor: colors.cardBorder, borderRadius: 12,
+    minHeight: 46, paddingHorizontal: 12,
   },
-  pillSubtext: {
-    fontSize: 10,
-    fontWeight: "500",
-    color: colors.textSecondary,
+  input: { fontSize: 16, flex: 1, color: colors.text, minWidth: 0 },
+  submit: {
+    minHeight: 46, paddingHorizontal: 20, borderRadius: 12,
+    backgroundColor: colors.primaryDark, justifyContent: "center",
   },
-  loadingWrap: {
-    marginLeft: 6,
-  },
+  submitText: { fontSize: 14, color: "#fff", fontWeight: "700" },
+  error: { color: colors.danger, fontSize: 13 },
   pctBadgeWarning: {
     backgroundColor: colors.warningLight,
     borderColor: colors.warning,

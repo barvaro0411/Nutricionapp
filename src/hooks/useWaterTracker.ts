@@ -33,7 +33,7 @@ export function useWaterTracker(selectedDate: Date = new Date()) {
         .eq("user_id", user.id)
         .gte("logged_at", start)
         .lt("logged_at", end)
-        .order("logged_at", { ascending: false })
+        .order("created_at", { ascending: false })
         .abortSignal(signal);
 
       if (error) throw new Error("No se pudo cargar el agua registrada.");
@@ -47,114 +47,69 @@ export function useWaterTracker(selectedDate: Date = new Date()) {
     },
   });
 
+  const refreshWater = async (key: string) => {
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ["waterLogs", user?.id, key] }),
+      queryClient.invalidateQueries({ queryKey: ["qualityAndWaterStats", user?.id] }),
+    ]);
+  };
+
   const addWaterMutation = useMutation({
     mutationFn: async (amountMl: number) => {
       if (!user) throw new Error("No hay usuario autenticado");
-
-      const isWebOffline =
-        typeof navigator !== "undefined" && navigator.onLine === false;
-
-      if (isWebOffline) {
-        const sessionRes = await supabase.auth.getSession();
-        const token = sessionRes.data.session?.access_token;
-        if (token) {
-          const reqId = randomUUID();
-          const mutation = buildWaterMutation({
-            id: reqId,
-            accessToken: token,
-            userId: user.id,
-            amountMl,
-            loggedAt: selectedDate,
-          });
-          await enqueueMutation(mutation);
-          await requestBackgroundSync();
-          useOfflineStore.getState().incrementPendingSync();
-          return {
-            id: reqId,
-            amount_ml: amountMl,
-            user_id: user.id,
-            logged_at: loggedAtForDate(selectedDate),
-          };
-        }
+      if (!Number.isInteger(amountMl) || amountMl < 1 || amountMl > 5000) {
+        throw new Error("Ingresa de 1 a 5000 ml.");
       }
 
+      // Conservar el mismo ID si la respuesta se pierde y se reintenta sin conexión.
+      const entry = {
+        id: randomUUID(),
+        user_id: user.id,
+        amount_ml: amountMl,
+        logged_at: loggedAtForDate(selectedDate),
+      };
+      const enqueue = async () => {
+        const session = await supabase.auth.getSession();
+        const token = session.data.session?.access_token;
+        if (!token) throw new Error("Vuelve a iniciar sesión.");
+        await enqueueMutation(buildWaterMutation({
+          id: entry.id,
+          accessToken: token,
+          userId: entry.user_id,
+          amountMl,
+          loggedAt: new Date(entry.logged_at),
+        }));
+        await requestBackgroundSync();
+        useOfflineStore.getState().incrementPendingSync();
+        return entry;
+      };
+
+      if (typeof navigator !== "undefined" && navigator.onLine === false) return enqueue();
       try {
-        const { data, error } = await supabase
-          .from("water_logs")
-          .insert({
-            user_id: user.id,
-            amount_ml: amountMl,
-            logged_at: loggedAtForDate(selectedDate),
-          })
-          .select()
-          .single();
-
+        const { error } = await supabase.from("water_logs").insert(entry);
         if (error) throw new Error(error.message);
-        return data;
-      } catch (err: any) {
-        const isNetworkError =
-          !err?.status &&
-          (err?.message?.includes("network") ||
-            err?.message?.includes("fetch") ||
-            err?.message?.includes("Failed") ||
-            err?.message?.includes("aborted"));
-
-        if (isNetworkError) {
-          const sessionRes = await supabase.auth.getSession();
-          const token = sessionRes.data.session?.access_token;
-          if (token) {
-            const reqId = randomUUID();
-            const mutation = buildWaterMutation({
-              id: reqId,
-              accessToken: token,
-              userId: user.id,
-              amountMl,
-              loggedAt: selectedDate,
-            });
-            await enqueueMutation(mutation);
-            await requestBackgroundSync();
-            useOfflineStore.getState().incrementPendingSync();
-            return {
-              id: reqId,
-              amount_ml: amountMl,
-              user_id: user.id,
-              logged_at: loggedAtForDate(selectedDate),
-            };
-          }
-        }
+        return entry;
+      } catch (err) {
+        if (err instanceof Error && /network|fetch|aborted/i.test(err.message)) return enqueue();
         throw err;
       }
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["waterLogs", user?.id, dateKey] });
-    },
+    onSuccess: (entry) => refreshWater(getDateKey(new Date(entry.logged_at))),
   });
 
+  const latestLog = waterQuery.data?.logs[0];
   const removeWaterMutation = useMutation({
-    mutationFn: async (amountMl: number = 250) => {
-      if (!user) throw new Error("No hay usuario autenticado");
-      const currentLogs = waterQuery.data?.logs || [];
-      if (!currentLogs.length) return null;
-
-      const latestLog = currentLogs[0];
-      if (latestLog.amount_ml <= amountMl) {
-        const { error } = await supabase
-          .from("water_logs")
-          .delete()
-          .eq("id", latestLog.id);
-        if (error) throw new Error(error.message);
-      } else {
-        const { error } = await supabase
-          .from("water_logs")
-          .update({ amount_ml: latestLog.amount_ml - amountMl })
-          .eq("id", latestLog.id);
-        if (error) throw new Error(error.message);
-      }
-      return latestLog;
+    mutationFn: async () => {
+      if (!user || !latestLog) throw new Error("No hay registro para deshacer.");
+      const { error } = await supabase
+        .from("water_logs")
+        .delete()
+        .eq("user_id", user.id)
+        .eq("id", latestLog.id);
+      if (error) throw new Error(error.message);
+      return dateKey;
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["waterLogs", user?.id, dateKey] });
-    },
+    onSuccess: refreshWater,
   });
 
   return {
@@ -167,6 +122,6 @@ export function useWaterTracker(selectedDate: Date = new Date()) {
     isAdding: addWaterMutation.isPending,
     removeWater: removeWaterMutation.mutateAsync,
     isRemoving: removeWaterMutation.isPending,
-    canRemoveWater: (waterQuery.data?.totalMl || 0) > 0,
+    lastAmountMl: latestLog?.amount_ml,
   };
 }

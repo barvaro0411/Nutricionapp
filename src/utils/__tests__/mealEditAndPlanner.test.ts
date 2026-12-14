@@ -1,5 +1,7 @@
 import {
   computeMealItemsTotals,
+  parseEditQuantity,
+  editQuantityText,
   EditableMealItem,
   scaleMealItemGrams,
 } from "../mealEditUtils";
@@ -13,6 +15,20 @@ import {
 import type { Recipe } from "@/types/recipe";
 
 describe("mealEditUtils", () => {
+  it.each(["", " ", "0", "-1", "0,04", "12,", "1e3", "10abc", "20000,1"])(
+    "rechaza la cantidad incompleta o fuera de rango %s", (raw) => {
+      expect(parseEditQuantity(raw)).toBeNull();
+    }
+  );
+
+  it("conserva las décimas al editar, con punto o coma", () => {
+    expect(editQuantityText(150.5)).toBe("150,5");
+    expect(parseEditQuantity("150.5")).toBe(150.5);
+    expect(parseEditQuantity("150,5")).toBe(150.5);
+    expect(parseEditQuantity(",1")).toBe(0.1);
+    expect(parseEditQuantity("20000")).toBe(20000);
+  });
+
   const sampleItem: EditableMealItem = {
     id: "item-1",
     food_name: "Pechuga de pollo a la plancha",

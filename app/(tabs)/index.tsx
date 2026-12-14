@@ -1,3 +1,4 @@
+import { invalidateMealQueries } from "@/utils/invalidateMealQueries";
 import { useMealReviewStore } from "@/stores/useMealReviewStore";
 import { useQuickLogStore } from "@/stores/useQuickLogStore";
 import { usePersonalPlan } from "@/hooks/usePersonalPlan";
@@ -115,7 +116,7 @@ export default function DashboardScreen() {
     isAdding,
     removeWater,
     isRemoving,
-    canRemoveWater,
+    lastAmountMl,
   } = useWaterTracker(selectedDate);
   const { burnedCalories, steps, logActivity } = useActivitySync(selectedDate);
   useAdaptiveReminders();
@@ -184,12 +185,7 @@ export default function DashboardScreen() {
         loggedAt: new Date(loggedAtForDate(selectedDate)),
       });
 
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ["dailyNutrition"] }),
-        queryClient.invalidateQueries({ queryKey: ["weeklyStats"] }),
-        queryClient.invalidateQueries({ queryKey: ["recentMeals"] }),
-        queryClient.invalidateQueries({ queryKey: ["userStreak"] }),
-      ]);
+      await invalidateMealQueries(queryClient);
       showToast({
         type: "success",
         title: "¡Guardado en 1 toque!",
@@ -259,6 +255,7 @@ export default function DashboardScreen() {
       <OfflineBanner />
       <ScrollView
         testID="dashboard-scroll"
+        keyboardShouldPersistTaps="handled"
         style={styles.container}
         contentContainerStyle={styles.content}
         refreshControl={
@@ -334,21 +331,25 @@ export default function DashboardScreen() {
 
             {/* Widget de Hidratación compacto con acción de deshacer */}
             <WaterCard
+              key={getDateKey(selectedDate)}
+              isToday={isToday}
               totalMl={totalMl}
               targetMl={targetMl}
               onAddWater={async (ml) => {
                 try {
                   await addWater(ml);
+                  return true;
                 } catch {
                   showAlert(
                     "Agua",
                     "No se pudo guardar. Revisa la conexión.",
                   );
+                  return false;
                 }
               }}
               onRemoveWater={async () => {
                 try {
-                  await removeWater(250);
+                  await removeWater();
                 } catch {
                   showAlert(
                     "Agua",
@@ -356,7 +357,7 @@ export default function DashboardScreen() {
                   );
                 }
               }}
-              canRemoveWater={canRemoveWater}
+              lastAmountMl={lastAmountMl}
               loading={isAdding || isRemoving}
             />
             {/* Comidas del Día */}
@@ -537,14 +538,9 @@ export default function DashboardScreen() {
             meal={editingMeal}
             visible={!!editingMeal}
             onClose={() => setEditingMeal(null)}
-            onChanged={async () => {
-              await Promise.all([
-                queryClient.invalidateQueries({ queryKey: ["dailyNutrition"] }),
-                queryClient.invalidateQueries({ queryKey: ["weeklyStats"] }),
-                queryClient.invalidateQueries({ queryKey: ["qualityAndWaterStats"] }),
-                queryClient.invalidateQueries({ queryKey: ["recentMeals"] }),
-                queryClient.invalidateQueries({ queryKey: ["userStreak"] }),
-              ]);
+            onChanged={async (dateKey) => {
+              if (dateKey && dateKey !== getDateKey(selectedDate)) router.setParams({ date: dateKey });
+              await invalidateMealQueries(queryClient);
             }}
           />
         )}

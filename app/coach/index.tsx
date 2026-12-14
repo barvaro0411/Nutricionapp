@@ -1,3 +1,4 @@
+import { invalidateMealQueries } from "@/utils/invalidateMealQueries";
 import React, { useState, useRef, useEffect } from "react";
 import {
   View,
@@ -146,8 +147,7 @@ export default function CoachChatScreen() {
           ...prev,
           [action.id]: { ...action, status: "confirmed", mealId: (saved as any)?.id },
         }));
-        await queryClient.invalidateQueries({ queryKey: ["dailyNutrition"] });
-        await queryClient.invalidateQueries({ queryKey: ["recentMeals"] });
+        await invalidateMealQueries(queryClient);
         showToast({
           type: "success",
           title: "¡Comida registrada!",
@@ -175,11 +175,13 @@ export default function CoachChatScreen() {
     try {
       if (action.type === "water" && action.logId) {
         await supabase.from("water_logs").delete().eq("id", action.logId);
-        await queryClient.invalidateQueries({ queryKey: ["waterLogs"] });
+        await Promise.all([
+          queryClient.invalidateQueries({ queryKey: ["waterLogs"] }),
+          queryClient.invalidateQueries({ queryKey: ["qualityAndWaterStats"] }),
+        ]);
       } else if (action.type === "meal" && action.mealId) {
         await supabase.from("meals").delete().eq("id", action.mealId);
-        await queryClient.invalidateQueries({ queryKey: ["dailyNutrition"] });
-        await queryClient.invalidateQueries({ queryKey: ["recentMeals"] });
+        await invalidateMealQueries(queryClient);
       }
       setActionOverrides((prev) => ({
         ...prev,
@@ -277,8 +279,7 @@ export default function CoachChatScreen() {
             totals,
           });
           savedMealId = (saved as any)?.id;
-          await queryClient.invalidateQueries({ queryKey: ["dailyNutrition"] });
-          await queryClient.invalidateQueries({ queryKey: ["recentMeals"] });
+          await invalidateMealQueries(queryClient);
         }
 
         const actionData: CoachActionData = {

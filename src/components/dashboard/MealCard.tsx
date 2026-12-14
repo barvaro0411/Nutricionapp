@@ -140,7 +140,7 @@ export function MealCard({
                     <View style={styles.itemDetails}>
                       <Text style={styles.itemName}>{item.food_name}</Text>
                       <View style={styles.itemBottom}>
-                        <View style={styles.quantityTag}><Text style={styles.itemGrams}>{formatQuantityDisplay(item.grams, resolveItemUnit(item))}</Text></View>
+                        <View style={styles.quantityTag}><Text style={styles.itemGrams}>{formatQuantityDisplay(item.grams, item.unit ?? resolveItemUnit(item))}</Text></View>
                         {item.nutrition_reference && (
                           <View style={styles.verifiedBadge}>
                             <Check size={9} color={colors.primaryDark} />

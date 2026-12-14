@@ -175,11 +175,8 @@ export function parseQuantityInput(input: string, currentUnit: FoodUnit): ParseR
     return { ok: false, error: "Ingresa una cantidad válida" };
   }
 
-  // Redondear a entero para ml; permitir 1 decimal para g
-  const finalValue =
-    detectedUnit === "ml"
-      ? Math.round(numericValue)
-      : Math.round(numericValue * 10) / 10;
+  // Los alimentos y las bebidas admiten décimas en el diario.
+  const finalValue = Math.round(numericValue * 10) / 10;
 
   // Límites seguros: 1 a 5.000
   if (detectedUnit === "ml") {
@@ -212,7 +209,7 @@ export function formatQuantityDisplay(amount: number, unit: FoodUnit): string {
       }
       return `${liters.toString().replace(".", ",")} L`;
     }
-    return `${Math.round(amount)} ml`;
+    return amount.toLocaleString("es-CL", { maximumFractionDigits: 1 }) + " ml";
   }
 
   // Para gramos, usar formateador de miles chileno

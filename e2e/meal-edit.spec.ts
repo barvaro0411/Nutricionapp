@@ -1,3 +1,4 @@
+import { getDateKey } from "../src/utils/dates";
 import { expect, test } from "@playwright/test";
 
 const userId = "8ae1505f-57b6-4d3d-b705-bfd3a2d12093";
@@ -157,8 +158,31 @@ test("edita porción y elimina una comida guardada usando las RPCs atómicas", a
     p_items: [{ food: "Arroz cocido", grams: 150, calories: 195 }],
   });
 
+  await lunch.getByText("Arroz cocido", { exact: true }).click();
+  const portion = page.getByLabel("Cantidad guardada de Arroz cocido");
+  const save = page.getByRole("button", { name: "Guardar cambios" });
+  await expect(page.getByRole("button", { name: "Mover un día adelante" })).toBeDisabled();
+  for (const value of ["", "0", "20001", "150,55"]) {
+    await portion.fill(value);
+    await expect(save).toBeDisabled();
+    await expect(page.getByText(/Ingresa de 0,1/)).toBeVisible();
+  }
+  // Simular el redondeo de los pasos intermedios al teclear.
+  for (const text of ["1", "15", "150", "150,", "150,5"]) await portion.fill(text);
+  await page.getByRole("button", { name: "Mover un día atrás" }).click();
+  const target = new Date(getDateKey(new Date(nowIso)) + "T12:00:00Z");
+  target.setUTCDate(target.getUTCDate() - 1);
+  await expect(page.getByRole("button", { name: "Mover un día adelante" })).toBeEnabled();
+  await save.click();
+  await expect(lunch.getByText("150,5 g", { exact: true })).toBeVisible();
+  expect(getDateKey(new Date(lastUpdatePayload!.p_logged_at))).toBe(getDateKey(target));
+  await page.reload();
+  await expect(lunch.getByText("150,5 g", { exact: true })).toBeVisible();
+  expect(lastUpdatePayload?.p_items[0]).toMatchObject({ grams: 150.5, calories: 195.7, protein: 4.1, fat: 0.5 });
+
   // Volver a abrir y eliminar comida completa
   await lunch.getByText("Arroz cocido", { exact: true }).click();
+  await expect(portion).toHaveValue("150,5");
   await expect(page.getByRole("button", { name: "Eliminar comida completa" })).toBeVisible();
   page.once("dialog", (dialog) => dialog.accept());
   await page.getByRole("button", { name: "Eliminar comida completa" }).click();

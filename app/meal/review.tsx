@@ -1,3 +1,4 @@
+import { invalidateMealQueries } from "@/utils/invalidateMealQueries";
 import { DetailSection } from "@/components/common/DetailSection";
 import { showAlert, showToast } from "@/utils/alerts";
 import React, { useState, useEffect } from "react";
@@ -102,8 +103,8 @@ export default function MealReviewScreen() {
   const [showFavModal, setShowFavModal] = useState(false);
   const [favTitle, setFavTitle] = useState("");
   const [manualDraft, setManualDraft] = useState<ManualFoodDraft>(EMPTY_MANUAL_FOOD_DRAFT);
-  const [inputValues, setInputValues] = useState<Record<number, string>>({});
-  const [inputErrors, setInputErrors] = useState<Record<number, string>>({});
+  const [inputValues, setInputValues] = useState<Record<string, string>>({});
+  const [inputErrors, setInputErrors] = useState<Record<string, string>>({});
   const [userCorrections, setUserCorrections] = useState<Record<string, UserFoodCorrection>>({});
   const [editedItemIds, setEditedItemIds] = useState<Record<string, boolean>>({});
 
@@ -117,12 +118,23 @@ export default function MealReviewScreen() {
   };
 
   const totals = getTotals();
+  const quantityKey = (index: number) => items[index]?.id ?? String(index);
+  const invalidPortions = items.some((item, index) =>
+    !Number.isFinite(item.grams) || item.grams <= 0 || Boolean(inputErrors[quantityKey(index)])
+  );
   const clearQuantityInput = (index: number) => {
-    setInputValues(previous => { const next = { ...previous }; delete next[index]; return next; });
-    setInputErrors(previous => { const next = { ...previous }; delete next[index]; return next; });
+    const key = quantityKey(index);
+    const withoutItem = (previous: Record<string, string>) => {
+      const next = { ...previous };
+      delete next[key];
+      return next;
+    };
+    setInputValues(withoutItem);
+    setInputErrors(withoutItem);
   };
 
   const handleSaveFavorite = async () => {
+    if (invalidPortions || !items.length || isSavingFavorite) return;
     if (!favTitle.trim()) {
       showAlert("Título requerido", "Ingresa un nombre para tu comida frecuente (ej: Mi desayuno habitual)");
       return;
@@ -152,7 +164,7 @@ export default function MealReviewScreen() {
       showAlert("Aviso", "Debes tener al menos un alimento en la lista.");
       return;
     }
-    if (items.some(item => item.grams <= 0) || Object.values(inputErrors).some(Boolean)) {
+    if (invalidPortions) {
       showAlert("Revisa las porciones", "Cada alimento necesita una cantidad válida mayor que cero antes de guardar.");
       return;
     }
@@ -171,11 +183,7 @@ export default function MealReviewScreen() {
       });
 
       // Invalidar queries de TanStack para refrescar Dashboard, Historial y Racha de inmediato
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ["dailyNutrition"] }),
-        queryClient.invalidateQueries({ queryKey: ["weeklyStats"] }),
-        queryClient.invalidateQueries({ queryKey: ["userStreak"] }),
-      ]);
+      await invalidateMealQueries(queryClient);
 
       // Guardar correcciones personales en el dispositivo para recordar porciones futuras (Ley 21.719)
       for (let i = 0; i < items.length; i++) {
@@ -302,13 +310,12 @@ export default function MealReviewScreen() {
             index={index}
             restrictions={restrictions}
             customAllergies={customAllergies}
-            inputValue={inputValues[index]}
-            inputError={inputErrors[index]}
+            inputValue={inputValues[quantityKey(index)]}
+            inputError={inputErrors[quantityKey(index)]}
             rememberedGrams={userCorrections[normalizeFoodKey(item.food)]?.preferredGrams}
             onRemove={(idx) => {
               removeItem(idx);
-              setInputValues({});
-              setInputErrors({});
+              clearQuantityInput(idx);
               setActiveVariantIndex(null);
             }}
             onOpenUsda={(id) => setUsdaTarget(id)}
@@ -328,21 +335,21 @@ export default function MealReviewScreen() {
               clearQuantityInput(idx);
             }}
             onChangeQuantity={(idx, val, parsedValue, newUnit, errorMsg) => {
-              setInputValues((prev) => ({ ...prev, [idx]: val }));
+              setInputValues((prev) => ({ ...prev, [quantityKey(idx)]: val }));
               if (errorMsg) {
-                setInputErrors((prev) => ({ ...prev, [idx]: errorMsg }));
+                setInputErrors((prev) => ({ ...prev, [quantityKey(idx)]: errorMsg }));
               } else {
                 updateItemGrams(idx, parsedValue);
                 markItemEdited(idx);
-                const currentUnit = resolveItemUnit(item);
+                const currentUnit = item.unit ?? resolveItemUnit(item);
                 if (newUnit !== currentUnit) {
                   updateItemUnit(idx, newUnit);
                 }
-                setInputErrors((prev) => ({ ...prev, [idx]: "" }));
+                setInputErrors((prev) => ({ ...prev, [quantityKey(idx)]: "" }));
               }
             }}
             onBlurQuantity={(idx) => {
-              if (!inputErrors[idx]) clearQuantityInput(idx);
+              if (!inputErrors[quantityKey(idx)]) clearQuantityInput(idx);
             }}
             onSelectPortion={(idx, portion) => {
               updateItemGrams(idx, portion);
@@ -410,7 +417,7 @@ export default function MealReviewScreen() {
             if (usdaTarget === "new") addItem(selected);
             else {
               const index = useMealReviewStore.getState().items.findIndex(item => item.id === usdaTarget);
-              if (index >= 0) { replaceItem(index, selected); setInputValues(prev => ({ ...prev, [index]: String(selected.grams) })); setInputErrors(prev => ({ ...prev, [index]: "" })); }
+              if (index >= 0) { replaceItem(index, selected); clearQuantityInput(index); }
             }
           }} />;
       })()}
@@ -421,13 +428,7 @@ export default function MealReviewScreen() {
           onClose={() => setActiveVariantIndex(null)}
           onSelectVariant={(variant) => {
             updateItemVariant(activeVariantIndex, variant);
-            if (variant.grams) {
-              setInputValues((prev) => ({
-                ...prev,
-                [activeVariantIndex]: String(Math.round(variant.grams!)),
-              }));
-              setInputErrors((prev) => ({ ...prev, [activeVariantIndex]: "" }));
-            }
+            if (variant.grams) clearQuantityInput(activeVariantIndex);
             setActiveVariantIndex(null);
           }}
         />
@@ -498,10 +499,10 @@ export default function MealReviewScreen() {
           </View>
         )}
         <TouchableOpacity
-          style={styles.favStarBtn}
+          style={[styles.favStarBtn, invalidPortions && styles.confirmBtnDisabled]}
           accessibilityRole="button"
-          accessibilityState={{ disabled: saving || !items.length }}
-          disabled={saving || !items.length}
+          accessibilityState={{ disabled: saving || !items.length || invalidPortions }}
+          disabled={saving || !items.length || invalidPortions}
           onPress={() => setShowFavModal(true)}
         >
           <Text style={styles.favStarBtnText}>⭐ Guardar como frecuente</Text>

@@ -51,6 +51,7 @@ describe("liquidUnits utils", () => {
 
     test("parses volume suffixes ml, cc, cl", () => {
       expect(parseQuantityInput("250ml", "ml")).toEqual({ ok: true, value: 250, unit: "ml" });
+      expect(parseQuantityInput("120,5 ml", "ml")).toEqual({ ok: true, value: 120.5, unit: "ml" });
       expect(parseQuantityInput("250cc", "ml")).toEqual({ ok: true, value: 250, unit: "ml" });
       expect(parseQuantityInput("33cl", "ml")).toEqual({ ok: true, value: 330, unit: "ml" });
       expect(parseQuantityInput("500 ml", "ml")).toEqual({ ok: true, value: 500, unit: "ml" });
@@ -88,6 +89,7 @@ describe("liquidUnits utils", () => {
 
   describe("formatQuantityDisplay", () => {
     test("formats ml amounts with smart L and Chilean decimal notation", () => {
+      expect(formatQuantityDisplay(120.5, "ml")).toBe("120,5 ml");
       expect(formatQuantityDisplay(250, "ml")).toBe("250 ml");
       expect(formatQuantityDisplay(500, "ml")).toBe("500 ml");
       expect(formatQuantityDisplay(1000, "ml")).toBe("1 L");

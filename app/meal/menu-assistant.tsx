@@ -1,3 +1,4 @@
+import { invalidateMealQueries } from "@/utils/invalidateMealQueries";
 import React, { useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
@@ -215,8 +216,7 @@ export default function MenuAssistantScreen() {
         status: "confirmed",
         mealId: (saved as any)?.id,
       });
-      await queryClient.invalidateQueries({ queryKey: ["dailyNutrition"] });
-      await queryClient.invalidateQueries({ queryKey: ["recentMeals"] });
+      await invalidateMealQueries(queryClient);
       showToast({
         type: "success",
         title: "¡Plato registrado!",
@@ -236,8 +236,7 @@ export default function MenuAssistantScreen() {
     setActionOverride({ ...action, status: "executing" });
     try {
       await deleteSavedMeal({ userId: user.id, mealId: action.mealId });
-      await queryClient.invalidateQueries({ queryKey: ["dailyNutrition"] });
-      await queryClient.invalidateQueries({ queryKey: ["recentMeals"] });
+      await invalidateMealQueries(queryClient);
       setActionOverride({ ...action, status: "undone" });
       showToast({
         type: "info",

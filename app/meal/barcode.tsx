@@ -1,3 +1,4 @@
+import { invalidateMealQueries } from "@/utils/invalidateMealQueries";
 import { getDateKey, parseDecimal } from "@/utils/dates";
 import { showAlert, showToast } from "@/utils/alerts";
 import React, { useEffect, useState } from "react";
@@ -360,13 +361,7 @@ export default function BarcodeScreen() {
         loggedAt: targetDate,
       });
 
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ["dailyNutrition"] }),
-        queryClient.invalidateQueries({ queryKey: ["weeklyStats"] }),
-        queryClient.invalidateQueries({ queryKey: ["qualityAndWaterStats"] }),
-        queryClient.invalidateQueries({ queryKey: ["recentMeals"] }),
-        queryClient.invalidateQueries({ queryKey: ["userStreak"] }),
-      ]);
+      await invalidateMealQueries(queryClient);
 
       reset();
       showToast({

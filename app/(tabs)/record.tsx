@@ -420,7 +420,7 @@ export default function RecordScreen() {
             </View>
             <Text style={styles.gridCardTitle}>Frecuentes</Text>
             <Text style={styles.gridCardDesc}>
-              Tus comidas guardadas en 1 toque
+              Favoritas y comidas recientes
             </Text>
           </TouchableOpacity>
         </View>

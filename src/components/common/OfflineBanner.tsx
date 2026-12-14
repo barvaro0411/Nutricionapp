@@ -1,3 +1,4 @@
+import { invalidateMealQueries } from "@/utils/invalidateMealQueries";
 import React, { useEffect, useState } from "react";
 import { View, Text, StyleSheet, Platform, TouchableOpacity } from "react-native";
 import { WifiOff, RefreshCw, CheckCircle2 } from "lucide-react-native";
@@ -33,9 +34,8 @@ export function OfflineBanner() {
     // Escuchar avisos de Background Sync desde el Service Worker
     const unsubscribeSW = listenToServiceWorkerSync((count) => {
       setSyncNotice(`✓ ${count} registro${count > 1 ? "s" : ""} sincronizado${count > 1 ? "s" : ""} en segundo plano`);
-      void queryClient.invalidateQueries({ queryKey: ["dailyNutrition"] });
+      void invalidateMealQueries(queryClient);
       void queryClient.invalidateQueries({ queryKey: ["waterLogs"] });
-      void queryClient.invalidateQueries({ queryKey: ["recentMeals"] });
       void queryClient.invalidateQueries({ queryKey: ["dashboard"] });
       setTimeout(() => setSyncNotice(null), 4000);
     });
@@ -47,9 +47,8 @@ export function OfflineBanner() {
         void syncOfflineQueueNow().then((res) => {
           if (res.syncedCount > 0) {
             setSyncNotice(`✓ ${res.syncedCount} registro${res.syncedCount > 1 ? "s" : ""} sincronizado${res.syncedCount > 1 ? "s" : ""}`);
-            void queryClient.invalidateQueries({ queryKey: ["dailyNutrition"] });
+            void invalidateMealQueries(queryClient);
             void queryClient.invalidateQueries({ queryKey: ["waterLogs"] });
-            void queryClient.invalidateQueries({ queryKey: ["recentMeals"] });
             setTimeout(() => setSyncNotice(null), 4000);
           }
         });

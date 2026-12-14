@@ -245,9 +245,10 @@ export function buildWaterMutation(params: {
       apikey: supabaseAnonKey,
       Authorization: `Bearer ${params.accessToken}`,
       "Content-Type": "application/json",
-      Prefer: "return=minimal",
+      Prefer: "resolution=ignore-duplicates,return=minimal",
     },
     body: {
+      id: params.id,
       user_id: params.userId,
       amount_ml: params.amountMl,
       logged_at: (params.loggedAt || new Date()).toISOString(),

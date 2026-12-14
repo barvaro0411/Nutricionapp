@@ -1,3 +1,4 @@
+import { invalidateMealQueries } from "@/utils/invalidateMealQueries";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/services/supabase";
 import { useAuthStore } from "@/stores/useAuthStore";
@@ -175,9 +176,7 @@ export function useFavoriteMeals() {
       return newMeal;
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["dailyNutrition"] });
-      queryClient.invalidateQueries({ queryKey: ["weeklyStats"] });
-      queryClient.invalidateQueries({ queryKey: ["userStreak"] });
+      invalidateMealQueries(queryClient);
       queryClient.invalidateQueries({ queryKey: ["favoriteMeals"] });
     },
   });
@@ -204,6 +203,7 @@ export function useFavoriteMeals() {
     favorites: favoritesQuery.data || [],
     isLoading: favoritesQuery.isLoading,
     error: favoritesQuery.error,
+    refetchFavorites: favoritesQuery.refetch,
     saveFavorite: saveFavoriteMutation.mutateAsync,
     isSavingFavorite: saveFavoriteMutation.isPending,
     logFavoriteMeal: logFavoriteMealMutation.mutateAsync,

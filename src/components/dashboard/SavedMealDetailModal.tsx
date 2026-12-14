@@ -39,6 +39,9 @@ import { formatQuantityDisplay, resolveItemUnit } from "@/utils/liquidUnits";
 import {
   computeMealItemsTotals,
   EditableMealItem,
+  editQuantityText,
+  MAX_PORTION,
+  parseEditQuantity,
   scaleMealItemGrams,
 } from "@/utils/mealEditUtils";
 
@@ -46,7 +49,7 @@ interface SavedMealDetailModalProps {
   meal: MealWithItems | null;
   visible: boolean;
   onClose: () => void;
-  onChanged: () => Promise<void> | void;
+  onChanged: (dateKey?: string) => Promise<void> | void;
 }
 
 const MEAL_MOMENTS: { id: MealType; label: string }[] = [
@@ -67,7 +70,7 @@ export function SavedMealDetailModal({
 
   const [mealType, setMealType] = useState<MealType>("almuerzo");
   const [targetDateKey, setTargetDateKey] = useState<string>(getDateKey());
-  const [items, setItems] = useState<EditableMealItem[]>([]);
+  const [baseItems, setBaseItems] = useState<EditableMealItem[]>([]);
   const [removedIds, setRemovedIds] = useState<string[]>([]);
   const [draftGrams, setDraftGrams] = useState<Record<string, string>>({});
   const [busyAction, setBusyAction] = useState<"save" | "delete" | null>(null);
@@ -85,7 +88,7 @@ export function SavedMealDetailModal({
       id: it.id,
       food_name: it.food_name,
       grams: Number(it.grams) || 100,
-      unit: resolveItemUnit(it),
+      unit: it.unit ?? resolveItemUnit(it),
       calories: Number(it.calories) || 0,
       protein: Number(it.protein) || 0,
       carbs: Number(it.carbs) || 0,
@@ -94,10 +97,10 @@ export function SavedMealDetailModal({
       ai_detected: Boolean(it.ai_detected),
       nutrition_reference: it.nutrition_reference,
     }));
-    setItems(editable);
+    setBaseItems(editable);
     setRemovedIds([]);
     setDraftGrams(
-      Object.fromEntries(editable.map((it) => [it.id, String(Math.round(it.grams))]))
+      Object.fromEntries(editable.map((it) => [it.id, editQuantityText(it.grams)]))
     );
     setSavedFav(false);
     setBusyAction(null);
@@ -106,28 +109,29 @@ export function SavedMealDetailModal({
     setAddResults([]);
   }, [meal]);
 
+  // Recalcular siempre desde los valores guardados para no acumular redondeos al escribir.
+  const { items, invalidIds } = useMemo(() => {
+    const invalidIds = new Set<string>();
+    const items = baseItems.map((item) => {
+      const amount = parseEditQuantity(draftGrams[item.id] ?? "");
+      if (amount === null) {
+        invalidIds.add(item.id);
+        return item;
+      }
+      return amount === item.grams ? item : scaleMealItemGrams(item, amount);
+    });
+    return { items, invalidIds };
+  }, [baseItems, draftGrams]);
   const totals = useMemo(() => computeMealItemsTotals(items), [items]);
-
-  const applyGramsChange = (itemId: string, nextValue: number) => {
-    if (!Number.isFinite(nextValue) || nextValue <= 0) return;
-    setItems((prev) =>
-      prev.map((it) => (it.id === itemId ? scaleMealItemGrams(it, nextValue) : it))
-    );
-    setDraftGrams((prev) => ({
-      ...prev,
-      [itemId]: String(Math.round(nextValue)),
-    }));
-  };
+  const invalid = invalidIds.size > 0 || !items.length;
+  const atToday = targetDateKey >= getDateKey();
 
   const handleTextGramsChange = (itemId: string, raw: string) => {
     setDraftGrams((prev) => ({ ...prev, [itemId]: raw }));
-    const cleaned = raw.replace(",", ".");
-    const parsed = Number(cleaned);
-    if (Number.isFinite(parsed) && parsed > 0 && parsed <= 20000) {
-      setItems((prev) =>
-        prev.map((it) => (it.id === itemId ? scaleMealItemGrams(it, parsed) : it))
-      );
-    }
+  };
+
+  const applyGramsChange = (itemId: string, nextValue: number) => {
+    handleTextGramsChange(itemId, editQuantityText(Math.min(MAX_PORTION, Math.max(0.1, nextValue))));
   };
 
   const handleRemoveItem = (itemId: string) => {
@@ -139,27 +143,30 @@ export function SavedMealDetailModal({
       return;
     }
     const targetItem = items.find((it) => it.id === itemId);
-    setItems((prev) => prev.filter((it) => it.id !== itemId));
+    setBaseItems((prev) => prev.filter((it) => it.id !== itemId));
     if (!targetItem?.isNew) {
       setRemovedIds((prev) => [...prev, itemId]);
     }
   };
 
-  const handleSearchFoodToAdd = async (text: string) => {
-    setAddQuery(text);
-    const trimmed = text.trim();
-    if (trimmed.length < 2) {
-      setAddResults([]);
-      return;
-    }
+  useEffect(() => {
+    const query = addQuery.trim();
+    setAddResults([]);
+    setSearchingAdd(false);
+    if (!showAddSearch || query.length < 2) return;
+    let active = true;
     setSearchingAdd(true);
-    try {
-      const results = await searchProductsByName(trimmed, 8);
-      setAddResults(results);
-    } finally {
-      setSearchingAdd(false);
-    }
-  };
+    const timer = setTimeout(() => {
+      void searchProductsByName(query, 8)
+        .then((results) => { if (active) setAddResults(results); })
+        .catch(() => { if (active) showAlert("Búsqueda", "No se pudo buscar. Inténtalo de nuevo."); })
+        .finally(() => { if (active) setSearchingAdd(false); });
+    }, 250);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [addQuery, showAddSearch]);
 
   const handleAppendFoodItem = (prod: BarcodeProduct) => {
     const unit = prod.unit === "ml" ? "ml" : "g";
@@ -177,8 +184,8 @@ export function SavedMealDetailModal({
       fat: Math.round(prod.fatPer100g * factor * 10) / 10,
       isNew: true,
     };
-    setItems((prev) => [...prev, newItem]);
-    setDraftGrams((prev) => ({ ...prev, [newId]: String(Math.round(grams)) }));
+    setBaseItems((prev) => [...prev, newItem]);
+    setDraftGrams((prev) => ({ ...prev, [newId]: editQuantityText(grams) }));
     setAddQuery("");
     setAddResults([]);
     setShowAddSearch(false);
@@ -187,7 +194,7 @@ export function SavedMealDetailModal({
   const shiftDateByDays = (delta: number) => {
     const base = dateForMealRoute(targetDateKey);
     base.setUTCDate(base.getUTCDate() + delta);
-    setTargetDateKey(getDateKey(base));
+    if (getDateKey(base) <= getDateKey()) setTargetDateKey(getDateKey(base));
   };
 
   const formattedDate = useMemo(() => {
@@ -202,7 +209,7 @@ export function SavedMealDetailModal({
   }, [targetDateKey]);
 
   const handleSaveChanges = async () => {
-    if (!meal || !user || busyAction) return;
+    if (!meal || !user || busyAction || invalid || targetDateKey > getDateKey()) return;
     setBusyAction("save");
     try {
       const originalDateKey = getDateKey(new Date(meal.logged_at));
@@ -221,7 +228,7 @@ export function SavedMealDetailModal({
         expectedUpdatedAt: meal.updated_at ?? null,
       });
 
-      await onChanged();
+      await onChanged(targetDateKey);
       showToast({
         type: "success",
         title: "Comida actualizada",
@@ -279,7 +286,7 @@ export function SavedMealDetailModal({
   };
 
   const handleSaveAsFavorite = async () => {
-    if (!items.length || isSavingFavorite || savedFav) return;
+    if (invalid || isSavingFavorite || savedFav) return;
     const title = items
       .slice(0, 2)
       .map((i) => i.food_name)
@@ -298,6 +305,7 @@ export function SavedMealDetailModal({
           carbs: i.carbs,
           fat: i.fat,
           confidence: 1,
+          nutrition_reference: i.nutrition_reference,
         })),
         totals,
       });
@@ -350,25 +358,25 @@ export function SavedMealDetailModal({
             <View style={styles.totalsRow}>
               <View style={styles.totalCell}>
                 <Text style={[styles.totalNum, { color: colors.primaryDark }]}>
-                  {Math.round(totals.calories)}
+                  {invalid ? "—" : Math.round(totals.calories)}
                 </Text>
                 <Text style={styles.totalLbl}>kcal</Text>
               </View>
               <View style={styles.totalCell}>
                 <Text style={[styles.totalNum, { color: colors.protein }]}>
-                  {Math.round(totals.protein)}g
+                  {invalid ? "—" : Math.round(totals.protein) + " g"}
                 </Text>
                 <Text style={styles.totalLbl}>Prot</Text>
               </View>
               <View style={styles.totalCell}>
                 <Text style={[styles.totalNum, { color: colors.carbs }]}>
-                  {Math.round(totals.carbs)}g
+                  {invalid ? "—" : Math.round(totals.carbs) + " g"}
                 </Text>
                 <Text style={styles.totalLbl}>Carbos</Text>
               </View>
               <View style={styles.totalCell}>
                 <Text style={[styles.totalNum, { color: colors.fat }]}>
-                  {Math.round(totals.fat)}g
+                  {invalid ? "—" : Math.round(totals.fat) + " g"}
                 </Text>
                 <Text style={styles.totalLbl}>Grasas</Text>
               </View>
@@ -382,6 +390,8 @@ export function SavedMealDetailModal({
                 return (
                   <Pressable
                     key={m.id}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: active }}
                     style={[styles.momentChip, active && styles.momentChipActive]}
                     onPress={() => setMealType(m.id)}
                   >
@@ -404,6 +414,7 @@ export function SavedMealDetailModal({
               <TouchableOpacity
                 style={styles.dateStepBtn}
                 onPress={() => shiftDateByDays(-1)}
+                accessibilityRole="button"
                 accessibilityLabel="Mover un día atrás"
               >
                 <ChevronLeft size={16} color={colors.text} />
@@ -413,7 +424,9 @@ export function SavedMealDetailModal({
                 <Text style={styles.dateLabel}>{formattedDate}</Text>
               </View>
               <TouchableOpacity
-                style={styles.dateStepBtn}
+                style={[styles.dateStepBtn, atToday && styles.disabled]}
+                disabled={atToday}
+                accessibilityRole="button"
                 onPress={() => shiftDateByDays(1)}
                 accessibilityLabel="Mover un día adelante"
               >
@@ -425,31 +438,35 @@ export function SavedMealDetailModal({
             <Text style={styles.sectionLabel}>Alimentos ({items.length})</Text>
             <View style={styles.itemsList}>
               {items.map((item) => {
+                const badQuantity = invalidIds.has(item.id);
                 const step = item.unit === "ml" ? 50 : 25;
                 return (
                   <View key={item.id} style={styles.itemCard}>
                     <View style={styles.itemTop}>
                       <View style={{ flex: 1 }}>
                         <Text style={styles.itemName}>{item.food_name}</Text>
-                        <Text style={styles.itemMacros}>
+                        {!badQuantity && <Text style={styles.itemMacros}>
                           {Math.round(item.calories)} kcal · {Math.round(item.protein)}g P ·{" "}
                           {Math.round(item.carbs)}g C · {Math.round(item.fat)}g G
-                        </Text>
+                        </Text>}
                       </View>
-                      <TouchableOpacity
-                        style={styles.removeItemBtn}
-                        onPress={() => handleRemoveItem(item.id)}
-                        accessibilityLabel={`Quitar ${item.food_name}`}
-                      >
-                        <Trash2 size={15} color={colors.danger} />
-                      </TouchableOpacity>
+                      {items.length > 1 && (
+                        <TouchableOpacity
+                          accessibilityRole="button"
+                          style={styles.removeItemBtn}
+                          onPress={() => handleRemoveItem(item.id)}
+                          accessibilityLabel={`Quitar ${item.food_name}`}
+                        >
+                          <Trash2 size={15} color={colors.danger} />
+                        </TouchableOpacity>
+                      )}
                     </View>
 
                     <View style={styles.stepperRow}>
                       <TouchableOpacity
                         style={styles.stepBtn}
                         onPress={() =>
-                          applyGramsChange(item.id, Math.max(5, item.grams - step))
+                          applyGramsChange(item.id, item.grams - step)
                         }
                         accessibilityLabel={`Restar ${step} ${item.unit}`}
                       >
@@ -457,12 +474,14 @@ export function SavedMealDetailModal({
                         <Text style={styles.stepBtnTxt}>{step}</Text>
                       </TouchableOpacity>
 
-                      <View style={styles.gramsInputWrap}>
+                      <View style={[styles.gramsInputWrap, badQuantity && { borderColor: colors.danger }]}>
                         <TextInput
                           style={styles.gramsInput}
-                          value={draftGrams[item.id] ?? String(Math.round(item.grams))}
+                          value={draftGrams[item.id] ?? ""}
+                          accessibilityLabel={"Cantidad guardada de " + item.food_name}
                           onChangeText={(v) => handleTextGramsChange(item.id, v)}
-                          keyboardType="numeric"
+                          keyboardType="decimal-pad"
+                          inputMode="decimal"
                         />
                         <Text style={styles.gramsUnit}>{item.unit}</Text>
                       </View>
@@ -476,8 +495,14 @@ export function SavedMealDetailModal({
                         <Text style={styles.stepBtnTxt}>{step}</Text>
                       </TouchableOpacity>
 
-                      {item.grams >= 1000 && <Text style={styles.displayBadge}>{formatQuantityDisplay(item.grams, item.unit)}</Text>}
                     </View>
+                    {badQuantity ? (
+                      <Text accessibilityRole="alert" style={styles.warning}>
+                        Ingresa de 0,1 a 20.000 {item.unit} con hasta un decimal.
+                      </Text>
+                    ) : item.grams >= 1000 && (
+                      <Text style={styles.displayBadge}>{formatQuantityDisplay(item.grams, item.unit)}</Text>
+                    )}
                   </View>
                 );
               })}
@@ -494,7 +519,7 @@ export function SavedMealDetailModal({
               >
                 <Plus size={16} color={colors.primaryDark} />
                 <Text style={styles.addMoreBtnText}>
-                  Agregar otro alimento a esta comida
+                  Agregar alimento
                 </Text>
               </TouchableOpacity>
             ) : (
@@ -504,12 +529,15 @@ export function SavedMealDetailModal({
                   <TextInput
                     style={styles.addSearchInput}
                     value={addQuery}
-                    onChangeText={(txt) => void handleSearchFoodToAdd(txt)}
-                    placeholder="Buscar alimento (ej. palta, huevo, café, pan...)"
+                    onChangeText={setAddQuery}
+                    accessibilityLabel="Buscar alimento para agregar"
+                    placeholder="Ej. palta, huevo o pan"
                     placeholderTextColor={colors.textMuted}
                     autoFocus
                   />
                   <TouchableOpacity
+                    accessibilityRole="button"
+                    accessibilityLabel="Cerrar búsqueda"
                     onPress={() => {
                       setShowAddSearch(false);
                       setAddQuery("");
@@ -528,6 +556,9 @@ export function SavedMealDetailModal({
                   />
                 )}
 
+                {!searchingAdd && addQuery.trim().length >= 2 && !addResults.length && (
+                  <Text style={styles.addResultMeta}>Sin coincidencias. Prueba con otro nombre.</Text>
+                )}
                 {addResults.map((prod) => (
                   <TouchableOpacity
                     key={`${prod.barcode}-${prod.productName}`}
@@ -549,9 +580,9 @@ export function SavedMealDetailModal({
 
             {/* Acción secundaria: Guardar en Favoritos */}
             <TouchableOpacity
-              style={[styles.favBtn, savedFav && styles.favBtnDone]}
+              style={[styles.favBtn, savedFav && styles.favBtnDone, invalid && styles.disabled]}
               onPress={() => void handleSaveAsFavorite()}
-              disabled={isSavingFavorite || savedFav}
+              disabled={invalid || isSavingFavorite || savedFav}
             >
               {savedFav ? (
                 <Check size={16} color={colors.primaryDark} />
@@ -581,9 +612,9 @@ export function SavedMealDetailModal({
             </TouchableOpacity>
 
             <TouchableOpacity
-              style={[styles.saveBtn, busyAction && { opacity: 0.7 }]}
+              style={[styles.saveBtn, (invalid || busyAction) && styles.disabled]}
               onPress={() => void handleSaveChanges()}
-              disabled={!!busyAction}
+              disabled={invalid || !!busyAction}
               accessibilityRole="button"
               accessibilityLabel="Guardar cambios"
             >
@@ -609,7 +640,12 @@ const styles = StyleSheet.create({
     backgroundColor: "rgba(6, 15, 11, 0.62)",
     justifyContent: "flex-end",
   },
+  warning: { color: colors.danger, fontSize: 13, paddingVertical: 6 },
+  disabled: { opacity: 0.45 },
   sheet: {
+    width: "100%",
+    maxWidth: 580,
+    alignSelf: "center",
     backgroundColor: colors.card,
     borderTopLeftRadius: 28,
     borderTopRightRadius: 28,
@@ -640,8 +676,8 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   closeBtn: {
-    width: 36,
-    height: 36,
+    width: 44,
+    height: 44,
     borderRadius: 12,
     backgroundColor: colors.surfaceMuted,
     alignItems: "center",
@@ -685,6 +721,8 @@ const styles = StyleSheet.create({
   },
   momentChip: {
     flex: 1,
+    minHeight: 44,
+    justifyContent: "center",
     paddingVertical: 9,
     borderRadius: 12,
     backgroundColor: colors.surfaceMuted,
@@ -697,6 +735,7 @@ const styles = StyleSheet.create({
     borderColor: colors.primary,
   },
   momentChipText: {
+    textAlign: "center",
     fontSize: 11,
     fontWeight: "600",
     color: colors.textSecondary,
@@ -717,8 +756,8 @@ const styles = StyleSheet.create({
     marginBottom: 16,
   },
   dateStepBtn: {
-    width: 36,
-    height: 36,
+    width: 44,
+    height: 44,
     borderRadius: 10,
     backgroundColor: colors.card,
     alignItems: "center",
@@ -763,15 +802,14 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   removeItemBtn: {
-    width: 32,
-    height: 32,
+    width: 40,
+    height: 40,
     borderRadius: 10,
     backgroundColor: colors.dangerLight,
     alignItems: "center",
     justifyContent: "center",
   },
   stepperRow: {
-    flexWrap: "wrap",
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
@@ -840,6 +878,8 @@ const styles = StyleSheet.create({
     backgroundColor: colors.primaryLight,
   },
   favBtnText: {
+    textAlign: "center",
+    flexShrink: 1,
     fontSize: 13,
     fontWeight: "700",
     color: colors.text,
@@ -859,6 +899,7 @@ const styles = StyleSheet.create({
     borderColor: colors.primary,
   },
   addMoreBtnText: {
+    flexShrink: 1,
     fontSize: 13,
     fontWeight: "700",
     color: colors.primaryDark,
@@ -885,7 +926,8 @@ const styles = StyleSheet.create({
   },
   addSearchInput: {
     flex: 1,
-    fontSize: 13,
+    minWidth: 0,
+    fontSize: 16,
     color: colors.text,
   },
   addResultRow: {

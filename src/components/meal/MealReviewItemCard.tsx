@@ -51,7 +51,7 @@ export function MealReviewItemCard({
 }: MealReviewItemCardProps) {
   const hasVariants = !!findFamilyForFood(item.food);
   const isLowConfidence = item.confidence && item.confidence < 0.75;
-  const itemUnit = resolveItemUnit(item);
+  const itemUnit = item.unit ?? resolveItemUnit(item);
   const isMl = itemUnit === "ml";
   const drinkVariant = getVariant(item.food);
   const standardPortions = getStandardPortions(itemUnit);
@@ -214,7 +214,8 @@ export function MealReviewItemCard({
         <View style={styles.gramsDisplay}>
           <TextInput
             style={styles.gramsInput}
-            keyboardType="default"
+            keyboardType="decimal-pad"
+            inputMode="decimal"
             accessibilityLabel={`Cantidad de ${item.food}`}
             value={inputValue ?? String(item.grams).replace(".", ",")}
             onChangeText={(val) => {

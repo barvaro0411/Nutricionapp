@@ -17,6 +17,20 @@ export interface EditableMealItem {
 
 const round1 = (n: number) => Math.round(n * 10) / 10;
 
+export const MAX_PORTION = 20000;
+
+// La RPC guarda décimas. No aceptar una precisión que se perdería al guardar.
+export function parseEditQuantity(raw: string): number | null {
+  const text = raw.trim();
+  if (!/^(?:\d+|\d*[.,]\d)$/.test(text)) return null;
+  const value = Number(text.replace(",", "."));
+  return value > 0 && value <= MAX_PORTION ? value : null;
+}
+
+export function editQuantityText(value: number): string {
+  return String(round1(value)).replace(".", ",");
+}
+
 /**
  * Escala calorías y macronutrientes proporcionalmente al ajustar los gramos/ml de un alimento guardado.
  */
@@ -27,7 +41,7 @@ export function scaleMealItemGrams(
   if (!Number.isFinite(nextGrams) || nextGrams <= 0) {
     throw new Error("La cantidad debe ser mayor a 0.");
   }
-  const safeNext = Math.min(20000, round1(nextGrams));
+  const safeNext = Math.min(MAX_PORTION, Math.max(0.1, round1(nextGrams)));
   const baseGrams = item.grams > 0 ? item.grams : 100;
   const factor = safeNext / baseGrams;
 
