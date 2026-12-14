@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Modal,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -24,6 +25,7 @@ interface CustomGoalsModalProps {
   initialProtein: number;
   initialCarbs: number;
   initialFat: number;
+  calculationWeight?: number;
   autoSuggested?: {
     calories: number;
     proteinG: number;
@@ -40,6 +42,7 @@ export function CustomGoalsModal({
   initialCarbs,
   initialFat,
   autoSuggested,
+  calculationWeight,
   onClose,
 }: CustomGoalsModalProps) {
   const queryClient = useQueryClient();
@@ -165,7 +168,7 @@ export function CustomGoalsModal({
       onRequestClose={onClose}
     >
       <View style={styles.backdrop}>
-        <View style={styles.sheet}>
+        <ScrollView style={{ maxHeight: "94%", flexGrow: 0 }} contentContainerStyle={styles.sheet} keyboardShouldPersistTaps="handled">
           <View style={styles.header}>
             <View>
               <Text style={styles.overline}>PAUTA PERSONALIZADA</Text>
@@ -182,7 +185,9 @@ export function CustomGoalsModal({
           </View>
 
           <Text style={styles.subtitle}>
-            Ingresa las cifras indicadas por tu nutricionista o vuelve al cálculo automático cuando quieras.
+            {calculationWeight && autoSuggested
+              ? `Propuesta con ${String(calculationWeight).replace(".", ",")} kg · ${autoSuggested.calories} kcal, ${autoSuggested.proteinG} g de proteína, ${autoSuggested.carbsG} g de carbohidratos y ${autoSuggested.fatG} g de grasa. Carga el cálculo para revisarlo antes de guardar.`
+              : "Ingresa las cifras indicadas por tu nutricionista o vuelve al cálculo automático cuando quieras."}
           </Text>
 
           <View style={styles.fieldBox}>
@@ -190,6 +195,7 @@ export function CustomGoalsModal({
             <TextInput
               style={styles.input}
               keyboardType="numeric"
+              accessibilityLabel="Calorías diarias (kcal)"
               value={calories}
               onChangeText={setCalories}
               placeholder="2000"
@@ -205,6 +211,7 @@ export function CustomGoalsModal({
               <TextInput
                 style={styles.input}
                 keyboardType="numeric"
+                accessibilityLabel="Proteína (g)"
                 value={protein}
                 onChangeText={setProtein}
                 placeholder="140"
@@ -219,6 +226,7 @@ export function CustomGoalsModal({
               <TextInput
                 style={styles.input}
                 keyboardType="numeric"
+                accessibilityLabel="Carbohidratos (g)"
                 value={carbs}
                 onChangeText={setCarbs}
                 placeholder="200"
@@ -233,6 +241,7 @@ export function CustomGoalsModal({
               <TextInput
                 style={styles.input}
                 keyboardType="numeric"
+                accessibilityLabel="Grasas (g)"
                 value={fat}
                 onChangeText={setFat}
                 placeholder="60"
@@ -309,7 +318,7 @@ export function CustomGoalsModal({
               </>
             )}
           </TouchableOpacity>
-        </View>
+        </ScrollView>
       </View>
     </Modal>
   );

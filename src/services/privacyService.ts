@@ -1,3 +1,4 @@
+import { compositionKey } from "@/services/compositionStorage";
 import { Platform } from "react-native";
 import * as SecureStore from "expo-secure-store";
 import { supabase } from "@/services/supabase";
@@ -111,6 +112,7 @@ export async function setAiConsentStatus(
 export async function clearLocalUserData(userId?: string): Promise<void> {
   if (!userId) return;
   const keys = [
+    compositionKey(userId),
     `weight_history_${userId}`,
     `weight_target_${userId}`,
     `ai_consent_${userId}`,

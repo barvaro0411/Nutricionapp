@@ -2,7 +2,7 @@ import { DetailSection } from "@/components/common/DetailSection";
 import React, { useMemo, useState } from "react";
 import { View, Text, StyleSheet, ScrollView, RefreshControl, ActivityIndicator, Pressable } from "react-native";
 import { useRouter, useLocalSearchParams } from "expo-router";
-import { ArrowUpRight, Download, TrendingUp, PieChart } from "lucide-react-native";
+import { ArrowUpRight, Download, TrendingUp, PieChart, ChevronRight, ChartNoAxesCombined } from "lucide-react-native";
 import { ProgressSummary } from "@/components/charts/ProgressSummary";
 import { useChileToday } from "@/hooks/useChileToday";
 import { useWeeklyStats } from "@/hooks/useWeeklyStats";
@@ -152,6 +152,15 @@ export default function HistoryScreen() {
             />
           )}
 
+          <Pressable accessibilityRole="button" accessibilityLabel="Composición corporal"
+            onPress={() => router.push("/composition")} style={styles.composition}>
+            <ChartNoAxesCombined size={21} color={colors.primary} />
+            <View style={{ flex: 1 }}>
+              <Text style={styles.compositionTitle}>Composición corporal</Text>
+              <Text style={styles.compositionHint}>Registrar medidas o escanear un informe</Text>
+            </View>
+            <ChevronRight size={18} color={colors.primary} />
+          </Pressable>
           <DetailSection key={section} initiallyOpen={section === "weight"} title="Peso y evolución" summary={weightStats?.latestWeightKg ? `${weightStats.latestWeightKg} kg · Ver curva o registrar peso` : "Registrar mi peso"}>
             <WeightTrendCard stats={weightStats} heightCm={profile?.height_cm}
               onLogWeight={logWeight} onUpdateTarget={updateTargetWeight} isSaving={isLoggingWeight} />
@@ -533,6 +542,10 @@ export default function HistoryScreen() {
 }
 
 const styles = StyleSheet.create({
+  composition: { flexDirection: "row", alignItems: "center", padding: 15, gap: 12, marginBottom: 12,
+    borderRadius: 16, backgroundColor: colors.card, borderColor: colors.cardBorder, borderWidth: 1 },
+  compositionTitle: { fontSize: 15, fontWeight: "700", color: colors.text },
+  compositionHint: { fontSize: 13, lineHeight: 18, color: colors.textSecondary, marginTop: 4 },
   root: { flex: 1, backgroundColor: colors.background },
   content: { ...layout.page },
   loading: { paddingVertical: 60, alignItems: "center", gap: 16 },

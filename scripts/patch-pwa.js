@@ -78,3 +78,17 @@ const worker = fs.readFileSync(path.join(__dirname, '..', 'public', 'sw.js'), 'u
   .replace('__VERSION__', version).replace('__ASSETS__', JSON.stringify(assetPaths));
 fs.writeFileSync(path.join(distPath, 'sw.js'), worker);
 console.log('PWA: ' + assetPaths.length + ' recursos, versión ' + version);
+
+// OCR is loaded only on demand. Keep its model out of the initial PWA download.
+const reader = path.join(distPath, "ocr-v1");
+fs.mkdirSync(reader, { recursive: true });
+for (const file of [
+  "tesseract.js/dist/tesseract.min.js",
+  "tesseract.js/dist/worker.min.js",
+  "tesseract.js/dist/tesseract.min.js.LICENSE.txt",
+  "tesseract.js/dist/worker.min.js.LICENSE.txt",
+  "tesseract.js-core/tesseract-core-lstm.wasm.js",
+  "@tesseract.js-data/spa/4.0.0_best_int/spa.traineddata.gz",
+]) {
+  fs.copyFileSync(path.join(__dirname, "..", "node_modules", file), path.join(reader, path.basename(file)));
+}
