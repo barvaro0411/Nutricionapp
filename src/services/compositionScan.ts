@@ -1,6 +1,6 @@
 import type Tesseract from "tesseract.js";
 import { Measurement, MetricKey, metrics } from "@/utils/bodyComposition";
-import { readReport } from "@/utils/compositionReader";
+import { readReport, ScannedPage } from "@/utils/compositionReader";
 
 const root = "/ocr-v1";
 type Engine = typeof Tesseract;
@@ -20,26 +20,27 @@ function loadEngine() {
 }
 
 // Invoke synchronously from the tap so mobile Safari can open the camera.
-export function pickReport(camera: boolean, onFile: (file: File) => void) {
+export function pickReport(camera: boolean, onFiles: (files: File[]) => void) {
   const input = document.createElement("input");
   input.type = "file";
   input.accept = "image/*";
+  input.multiple = !camera;
   if (camera) input.setAttribute("capture", "environment");
   input.onchange = () => {
-    const file = input.files?.[0];
-    if (file) onFile(file);
+    const files = Array.from(input.files ?? []);
+    if (files.length) onFiles(files);
   };
   input.click();
 }
 
-async function drawPhoto(file: File) {
+async function drawPhoto(file: File, maxSize = 2400) {
   if (file.size > 24 * 1024 * 1024) throw new Error("size");
   const url = URL.createObjectURL(file);
   try {
     const image = new Image();
     image.src = url;
     await image.decode();
-    const scale = Math.min(image.naturalHeight < 1100 ? 2 : 1, 2400 / Math.max(image.naturalWidth, image.naturalHeight));
+    const scale = Math.min(image.naturalHeight < 1100 ? 2 : 1, maxSize / Math.max(image.naturalWidth, image.naturalHeight));
     const canvas = document.createElement("canvas");
     canvas.width = Math.round(image.naturalWidth * scale);
     canvas.height = Math.round(image.naturalHeight * scale);
@@ -51,6 +52,47 @@ async function drawPhoto(file: File) {
   } finally {
     URL.revokeObjectURL(url);
   }
+}
+
+export async function reportThumbnail(file: File) {
+  const canvas = await drawPhoto(file, 180);
+  const thumbnail = canvas.toDataURL("image/jpeg", 0.75);
+  canvas.width = 0;
+  return thumbnail;
+}
+
+// InBody exports sometimes rotate the landscape history sheet by 90°.
+// Locate the long red rule below the title before attempting header OCR.
+// The text must still identify a known supplement to skip the main OCR pass.
+function supplementHeader(canvas: HTMLCanvasElement) {
+  const sample = document.createElement("canvas");
+  sample.width = sample.height = 180;
+  const ctx = sample.getContext("2d")!;
+  ctx.drawImage(canvas, 0, 0, 180, 180);
+  const pixels = ctx.getImageData(0, 0, 180, 180).data;
+  function hasRule(side: number) {
+    for (let i = 1; i < 42; i++) {
+      let red = 0;
+      for (let j = 0; j < 180; j++) {
+        const offset = 4 * [180 * i + j, 180 * j + 179 - i, 180 * (179 - i) + j, 180 * j + i][side];
+        if (pixels[offset] - pixels[offset + 1] > 32 && pixels[offset] - pixels[offset + 2] > 32) red++;
+      }
+      if (red > 75) return true;
+    }
+    return false;
+  }
+  const side = [0, 1, 2, 3].find(hasRule);
+  if (side === undefined) return;
+  const header = document.createElement("canvas");
+  const w = side % 2 ? canvas.height : canvas.width;
+  const h = side % 2 ? canvas.width : canvas.height;
+  header.width = w;
+  header.height = Math.floor(h * (w > h ? 0.16 : 0.14));
+  const out = header.getContext("2d")!;
+  out.translate(w / 2, h / 2);
+  out.rotate(-side * Math.PI / 2);
+  out.drawImage(canvas, -canvas.width / 2, -canvas.height / 2);
+  return header;
 }
 
 // The standard Spanish InBody sheet has three mass bars, then BMI and body fat.
@@ -118,7 +160,7 @@ async function readBars(canvas: HTMLCanvasElement, worker: Tesseract.Worker, res
   await readValue("visceral", w * 0.769, bars[1] - gap * 0.12, true);
 }
 
-export async function scanReport(file: File, signal: AbortSignal): Promise<Measurement> {
+export async function scanReport(file: File, signal: AbortSignal): Promise<ScannedPage> {
   let worker: Tesseract.Worker | undefined;
   let stopped = false;
   let timeout: ReturnType<typeof setTimeout> | undefined;
@@ -130,28 +172,40 @@ export async function scanReport(file: File, signal: AbortSignal): Promise<Measu
   });
   async function recognize() {
     const canvas = await drawPhoto(file);
-    const engine = await loadEngine();
-    if (stopped) throw new Error("cancelled");
-    worker = await engine.createWorker("spa", engine.OEM.LSTM_ONLY, {
-      langPath: root, workerPath: root + "/worker.min.js", workerBlobURL: false,
-      corePath: root + "/tesseract-core-lstm.wasm.js", cacheMethod: "none",
-      errorHandler: abort,
-    });
-    if (stopped) { await worker.terminate(); throw new Error("cancelled"); }
-    await worker.setParameters({ tessedit_pageseg_mode: engine.PSM.SINGLE_BLOCK });
-    const layout = detectBars(canvas);
-    if (layout) {
-      const header = document.createElement("canvas");
-      header.width = canvas.width;
-      header.height = Math.floor(canvas.height * 0.25);
-      header.getContext("2d")!.drawImage(canvas, 0, 0);
-      const result = readReport((await worker.recognize(header)).data.text);
-      if (result.source === "InBody") {
-        await readBars(canvas, worker, result, layout);
-        return result;
+    try {
+      const engine = await loadEngine();
+      if (stopped) throw new Error("cancelled");
+      worker = await engine.createWorker("spa", engine.OEM.LSTM_ONLY, {
+        langPath: root, workerPath: root + "/worker.min.js", workerBlobURL: false,
+        corePath: root + "/tesseract-core-lstm.wasm.js", cacheMethod: "none",
+        errorHandler: abort,
+      });
+      if (stopped) { await worker.terminate(); throw new Error("cancelled"); }
+      await worker.setParameters({ tessedit_pageseg_mode: engine.PSM.SINGLE_BLOCK });
+      const layout = detectBars(canvas);
+      if (layout) {
+        const header = document.createElement("canvas");
+        header.width = canvas.width;
+        header.height = Math.floor(canvas.height * 0.25);
+        header.getContext("2d")!.drawImage(canvas, 0, 0);
+        const result = readReport((await worker.recognize(header)).data.text);
+        if (result.source === "InBody") {
+          await readBars(canvas, worker, result, layout);
+          return result;
+        }
       }
+      if (!layout) {
+        const header = supplementHeader(canvas);
+        if (header) {
+          const page = readReport((await worker.recognize(header)).data.text);
+          header.width = 0;
+          if (page.kind === "guide" || page.kind === "history") return page;
+        }
+      }
+      return readReport((await worker.recognize(canvas)).data.text);
+    } finally {
+      canvas.width = 0;
     }
-    return readReport((await worker.recognize(canvas)).data.text);
   }
   try {
     return await Promise.race([recognize(), interrupted]);

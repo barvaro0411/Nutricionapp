@@ -4,6 +4,8 @@ import { useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Camera, ChartNoAxesCombined, Check, ImagePlus, PenLine } from "lucide-react-native";
 import { AppButton, PageBackHeader } from "@/components/common/AppUI";
+import { combinePages } from "@/utils/compositionReader";
+import { PhotoPage, ReportPages } from "@/components/composition/ReportPages";
 import { MeasurementForm } from "@/components/composition/MeasurementForm";
 import { MeasurementDetail } from "@/components/composition/MeasurementDetail";
 import { GoalReview } from "@/components/composition/GoalReview";
@@ -29,7 +31,9 @@ function Composition({ userId }: { userId: string }) {
   const [selected, setSelected] = useState<Measurement | null>(null);
   const [original, setOriginal] = useState<Measurement | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
-  const [scanning, setScanning] = useState(false);
+  const [pages, setPages] = useState<PhotoPage[]>([]);
+  const [reading, setReading] = useState(0);
+  const [corrected, setCorrected] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -49,6 +53,7 @@ function Composition({ userId }: { userId: string }) {
 
   const top = () => scroll.current?.scrollTo({ y: 0, animated: false });
   function start(entry: Measurement | null = null) {
+    setPages([]);
     setOriginal(entry);
     setDraft(entry ? toDraft(entry) : { date: displayDate(getDateKey()), source: "Manual", fields: {} });
     setNotice("");
@@ -57,37 +62,72 @@ function Composition({ userId }: { userId: string }) {
   }
   function cancel() {
     scan.current?.abort();
-    setScanning(false);
+    setReading(0);
+    setPages([]);
+    setCorrected(false);
     setDraft(null);
     setOriginal(null);
     setError("");
     setNotice("");
     top();
   }
+  function stopReading() {
+    scan.current?.abort();
+    setReading(0);
+  }
+
+  function editPages() {
+    const returnToPhotos = () => {
+      setDraft(null);
+      setNotice("");
+      setError("");
+      setCorrected(false);
+      top();
+    };
+    if (!corrected) returnToPhotos();
+    else showAlert("¿Volver a las fotos?", "Al volver a leer las páginas perderás las correcciones que hiciste a mano.", [
+      { text: "Seguir revisando", style: "cancel" }, { text: "Volver a las fotos", onPress: returnToPhotos },
+    ]);
+  }
+
   function back() {
-    if (draft || scanning) cancel();
+    if (reading) stopReading();
+    else if (draft && pages.length) editPages();
+    else if (draft || pages.length) cancel();
     else if (router.canGoBack()) router.back();
     else router.replace("/(tabs)/history");
   }
 
-  async function recognize(file: File) {
+  function addPages(camera: boolean) {
+    pickReport(camera, files => {
+      setPages(previous => [...previous, ...files.map(file => ({ file }))]);
+      setError("");
+      top();
+    });
+  }
+
+  async function recognize() {
     const controller = new AbortController();
     scan.current = controller;
-    setScanning(true);
     setError("");
     top();
-    try {
-      const entry = await scanReport(file, controller.signal);
+    // Never decode multiple full-size camera files in parallel on mobile Safari.
+    const reviewed: PhotoPage[] = [];
+    for (const [index, page] of pages.entries()) {
+      setReading(index + 1);
+      const result = page.result ?? await scanReport(page.file, controller.signal).catch(() => null);
       if (controller.signal.aborted) return;
-      setDraft(toDraft(entry));
-      const count = Object.keys(entry.values).length;
-      setNotice((count ? "Revisa cada valor antes de guardar." : "No se distinguieron las medidas. Puedes completarlas a mano.") +
-        (!entry.date ? " Indica la fecha del informe." : "") + (!entry.source ? " Elige la fuente." : ""));
-    } catch {
-      if (!controller.signal.aborted) setError("No se pudo leer la imagen. Prueba con otra foto nítida, de frente, o ingresa los datos a mano.");
-    } finally {
-      if (!controller.signal.aborted) setScanning(false);
+      reviewed.push({ file: page.file, result });
     }
+    setReading(0);
+    setPages(reviewed);
+    const report = combinePages(reviewed.map(page => page.result ?? null));
+    if ("error" in report) {
+      setError(report.error);
+      return;
+    }
+    setDraft(toDraft(report.entry));
+    setNotice(report.notice);
   }
 
   async function save(remove = false) {
@@ -129,9 +169,9 @@ function Composition({ userId }: { userId: string }) {
     <View style={{ gap: 10 }}>
       {Platform.OS === "web" && <>
         <AppButton title="Tomar foto del informe" icon={<Camera color="#fff" size={19} />}
-          onPress={() => pickReport(true, recognize)} disabled={saving} />
-        <AppButton title="Elegir foto o captura" icon={<ImagePlus color={colors.primary} size={19} />}
-          onPress={() => pickReport(false, recognize)} secondary disabled={saving} />
+          onPress={() => addPages(true)} disabled={saving} />
+        <AppButton title="Elegir fotos o capturas" icon={<ImagePlus color={colors.primary} size={19} />}
+          onPress={() => addPages(false)} secondary disabled={saving} />
       </>}
       <AppButton title="Ingresar a mano" icon={<PenLine color={colors.primary} size={18} />}
         onPress={() => start()} secondary disabled={saving} />
@@ -140,23 +180,32 @@ function Composition({ userId }: { userId: string }) {
   return (
     <ScrollView ref={scroll} style={styles.root} keyboardShouldPersistTaps="handled"
       contentContainerStyle={[layout.narrowPage, styles.content, { paddingTop: insets.top + 16, paddingBottom: insets.bottom + 50 }]}>
-      <PageBackHeader title={draft ? (original ? "Editar medición" : notice ? "Revisar medición" : "Nueva medición") : "Composición corporal"}
+      <PageBackHeader title={draft ? (original ? "Editar medición" : notice ? "Revisar medición" : "Nueva medición") : pages.length ? "Páginas del informe" : "Composición corporal"}
         onBack={back} disabled={saving} />
       {!history ? (error ? <>
         <Text style={styles.error}>{error}</Text>
         <AppButton title="Reintentar" onPress={() => { setError(""); setAttempt(n => n + 1); }} />
-      </> : <ActivityIndicator color={colors.primary} />) : scanning ? (
+      </> : <ActivityIndicator color={colors.primary} />) : reading ? (
         <View style={styles.intro}>
           <ActivityIndicator color={colors.primary} />
-          <Text style={styles.headline}>Leyendo el informe…</Text>
-          <Text style={styles.copy}>La imagen se procesa en tu dispositivo. La primera lectura puede tardar un poco.</Text>
-          <AppButton title="Cancelar lectura" secondary onPress={cancel} />
+          <Text accessibilityLiveRegion="polite" style={styles.headline}>Leyendo página {reading} de {pages.length}…</Text>
+          <Text style={styles.copy}>Procesamos las fotos en tu dispositivo. La primera lectura puede tardar un poco.</Text>
+          <AppButton title="Cancelar lectura" secondary onPress={stopReading} />
         </View>
       ) : draft ? <>
-        {!!notice && <Text style={styles.note}>{notice}</Text>}
-        <MeasurementForm draft={draft} previousSources={history.map(item => item.source)} onChange={value => { setDraft(value); setError(""); }}
+        {!!notice && <View style={styles.note}>
+          <Text style={styles.noteText}>{notice}</Text>
+          <Pressable accessibilityRole="button" onPress={editPages} style={styles.editPhotos}>
+            <ImagePlus size={17} color={colors.primary} />
+            <Text style={styles.editLabel}>Cambiar o agregar fotos</Text>
+          </Pressable>
+        </View>}
+        <MeasurementForm draft={draft} previousSources={history.map(item => item.source)} onChange={value => { setDraft(value); setCorrected(true); setError(""); }}
           error={error} onSave={() => void save()} busy={saving} onCancel={cancel} />
-      </> : <>
+      </> : pages.length ? (
+        <ReportPages pages={pages} add={addPages} read={() => void recognize()} manual={() => start()}
+          error={error} remove={index => { setPages(prev => prev.filter((_, i) => i !== index)); setError(""); }} />
+      ) : <>
         {!!error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
         {selected ? <>
           <MeasurementDetail history={history} selected={selected} edit={() => start(selected)} remove={remove} busy={saving} />
@@ -171,7 +220,7 @@ function Composition({ userId }: { userId: string }) {
         {selected && <Text style={styles.title}>Nueva medición</Text>}
         {actions}
         <Text style={styles.copy}>
-          {Platform.OS === "web" ? "La foto se lee aquí y se descarta. El historial queda solo en este navegador y dirección web." :
+          {Platform.OS === "web" ? "Elige una o varias fotos del mismo informe. Solo se guardan las medidas en este navegador y dirección web." :
             "El historial queda solo en este dispositivo. Para leer fotos, abre la versión web."}
         </Text>
         {history.length > 0 && <>
@@ -202,7 +251,10 @@ const styles = StyleSheet.create({
   headline: { color: colors.text, fontSize: 22, lineHeight: 27, fontWeight: "800", letterSpacing: -0.4 },
   title: { color: colors.text, fontSize: 17, fontWeight: "700", marginTop: 6 },
   copy: { fontSize: 14, lineHeight: 21, color: colors.textSecondary },
-  note: { color: colors.primaryDark, backgroundColor: colors.primaryLight, padding: 14, borderRadius: 14, fontSize: 14, lineHeight: 21 },
+  note: { backgroundColor: colors.primaryLight, paddingHorizontal: 14, paddingTop: 13, borderRadius: 14 },
+  noteText: { color: colors.primaryDark, fontSize: 14, lineHeight: 21 },
+  editPhotos: { flexDirection: "row", gap: 8, alignItems: "center", minHeight: 46 },
+  editLabel: { color: colors.primaryDark, fontWeight: "700", fontSize: 14 },
   error: { color: colors.danger, fontSize: 14, lineHeight: 21, fontWeight: "600" },
   row: { flexDirection: "row", alignItems: "center", gap: 12, padding: 15, borderRadius: 15, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.cardBorder },
   active: { backgroundColor: colors.primaryLight, borderColor: colors.primary },

@@ -1,5 +1,5 @@
 import { changeEntry, Draft, Measurement, series, toDraft, validateDraft } from "../bodyComposition";
-import { readReport } from "../compositionReader";
+import { combinePages, readReport } from "../compositionReader";
 
 const draft: Draft = { date: "19/04/2026", source: "Balanza", fields: { weight: "65,25", muscle: "39.1" } };
 const validate = (changes: Partial<Draft>) => validateDraft({ ...draft, ...changes }, "2026-05-01");
@@ -45,6 +45,48 @@ test("acepta balanzas y otros equipos sin convertir masa muscular en músculo es
 
 test("no inventa fechas ni medidas con unidades ambiguas, rangos, objetivos o lecturas contradictorias", () => {
   const read = readReport("Peso objetivo 72 kg\nPeso 140 lbs\nÁrea de grasa visceral 80 cm²\nCintura/cadera 0,87\nGrasa corporal 16\nMúsculo esquelético 40%\nPeso 61 kg\nPeso 65 kg\n02/04/2026\n15/04/2026");
-  expect(read).toEqual({ source: "", date: "", values: {} });
+  expect(read).toEqual({ kind: "multipleDates", source: "", date: "", values: {} });
   expect(readReport("InBody\nPeso 659\nMasa grasa corporal 94 kg").values).toEqual({});
+});
+
+test("combina las tres páginas en cualquier orden y excluye medidas históricas o de ejemplo", () => {
+  const measurements = readReport("InBody\n12.04.2026\nPeso 72,5 kg\nPGC 18,5 %");
+  const guide = readReport("InBody Lectura de resultados\n12.04.2026\nPeso 81,0 kg");
+  const history = readReport("InBody Historial de Composición Corporal\n02.01.2025 ~ 12.04.2026\nPGC 22,5 %");
+  expect(history.kind).toBe("history");
+  expect(history.date).toBe(measurements.date);
+  expect(guide.kind).toBe("guide");
+  for (const pages of [[measurements, guide, history], [history, guide, measurements]]) {
+    expect(combinePages(pages)).toMatchObject({ entry: measurements, notice: expect.stringContaining("3 páginas · 2 medidas") });
+  }
+});
+
+test("combina datos complementarios de otros formatos y no suma duplicados", () => {
+  const page = readReport("03/01/2026\nPeso 90 kg");
+  const waist = readReport("Cintura 89 cm");
+  expect(combinePages([page, waist, page])).toMatchObject({
+    entry: { date: "2026-01-03", values: { weight: 90, waist: 89 } },
+    notice: expect.stringContaining("sin fecha"),
+  });
+});
+
+test("detiene la combinación entre evaluaciones con fechas distintas", () => {
+  const a = readReport("05/01/2026\nPeso 62 kg");
+  const b = readReport("04/01/2026\nCintura 81 cm");
+  expect(combinePages([a, b])).toEqual({ error: expect.stringContaining("fechas distintas") });
+});
+
+test("una discrepancia queda en blanco aunque se repita un valor en otra página", () => {
+  const a = readReport("Peso 62 kg\nCintura 81 cm");
+  const b = readReport("Peso 65 kg");
+  const result = combinePages([a, b, a]);
+  if ("error" in result) throw new Error(result.error);
+  expect(result.entry.values).toEqual({ waist: 81 });
+  expect(result.notice).toContain("Peso (62 o 65 kg)");
+});
+
+test("identifica páginas ilegibles y conserva las lecturas válidas", () => {
+  const a = readReport("Peso 62 kg");
+  expect(combinePages([a, null])).toMatchObject({ entry: a, notice: expect.stringContaining("página 2") });
+  expect(combinePages([null])).toHaveProperty("error");
 });

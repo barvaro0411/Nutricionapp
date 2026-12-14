@@ -51,17 +51,13 @@ test("admite medidas parciales, edita, compara por fuente y persiste sin cambiar
   expect(writes).toEqual([]);
 });
 
-test("cámara y galería leen un informe genérico localmente y permiten corregirlo", async ({ page }) => {
-  test.setTimeout(60000);
-  await openComposition(page);
-  const chooser = async (name: string) => {
-    const [picker] = await Promise.all([page.waitForEvent("filechooser"), page.getByRole("button", { name }).click()]);
-    return picker;
-  };
-  const camera = await chooser("Tomar foto del informe");
-  expect(await camera.element().getAttribute("capture")).toBe("environment");
-  await camera.setFiles([]);
-  const img = await page.evaluate(() => {
+async function choose(page: Page, name: string) {
+  const [picker] = await Promise.all([page.waitForEvent("filechooser"), page.getByRole("button", { name }).click()]);
+  return picker;
+}
+
+async function photo(page: Page, name: string, lines: string[]) {
+  const img = await page.evaluate((lines) => {
     const canvas = document.createElement("canvas");
     canvas.width = 1100;
     canvas.height = 440;
@@ -70,14 +66,26 @@ test("cámara y galería leen un informe genérico localmente y permiten corregi
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.font = "48px sans-serif";
     ctx.fillStyle = "black";
-    ["Fecha 15/08/2026", "Peso 82,5 kg", "Cintura 86 cm", "Grasa corporal 22 %"].forEach((s, i) => ctx.fillText(s, 65, 90 + i * 85));
+    lines.forEach((s, i) => ctx.fillText(s, 65, 90 + i * 85));
     return canvas.toDataURL().split(",")[1];
-  });
+  }, lines);
+  return { name, mimeType: "image/png", buffer: Buffer.from(img, "base64") };
+}
+
+test("cámara y galería leen un informe genérico localmente y permiten corregirlo", async ({ page }) => {
+  test.setTimeout(60000);
+  await openComposition(page);
+  const camera = await choose(page, "Tomar foto del informe");
+  expect(await camera.element().getAttribute("capture")).toBe("environment");
+  expect(camera.isMultiple()).toBe(false);
+  await camera.setFiles([]);
   const uploads: string[] = [];
   page.on("request", req => { if (req.method() === "POST" || req.method() === "PUT") uploads.push(req.url()); });
-  const picker = await chooser("Elegir foto o captura");
+  const picker = await choose(page, "Elegir fotos o capturas");
   expect(await picker.element().getAttribute("capture")).toBeNull();
-  await picker.setFiles({ name: "prueba.png", mimeType: "image/png", buffer: Buffer.from(img, "base64") });
+  expect(picker.isMultiple()).toBe(true);
+  await picker.setFiles(await photo(page, "prueba.png", ["Fecha 15/08/2026", "Peso 82,5 kg", "Cintura 86 cm", "Grasa corporal 22 %"]));
+  await page.getByRole("button", { name: "Leer 1 página" }).click();
   await expect(page.getByText("Revisar medición")).toBeVisible({ timeout: 35000 });
   await expect(page.getByLabel("Fecha de medición")).toHaveValue("15/08/2026");
   await expect(page.getByLabel("Peso (kg)")).toHaveValue("82,5");
@@ -110,4 +118,54 @@ test("revisar y descartar la propuesta no escribe metas ni modifica el perfil", 
   await page.getByRole("button", { name: "Cerrar editor de metas" }).click();
   await expect(page.getByText(/Propuesta con/)).toHaveCount(0);
   expect(writes).toEqual([]);
+});
+
+test("selecciona tres fotos de una vez y guarda una sola medición tras la revisión", async ({ page }) => {
+  test.setTimeout(75000);
+  await openComposition(page);
+  const files = [
+    await photo(page, "01.png", ["Fecha 15/08/2026", "Peso 82,5 kg"]),
+    await photo(page, "02.png", ["Cintura 86 cm", "Grasa corporal 22 %"]),
+    await photo(page, "03.png", ["Fecha 15/08/2026", "Peso 82,5 kg"]),
+  ];
+  const picker = await choose(page, "Elegir fotos o capturas");
+  await picker.setFiles(files);
+  await expect(page.getByRole("button", { name: /Quitar página/ })).toHaveCount(3);
+  await page.getByRole("button", { name: "Leer 3 páginas" }).click();
+  await expect(page.getByText("Revisar medición")).toBeVisible({ timeout: 45000 });
+  await expect(page.getByLabel("Peso (kg)")).toHaveValue("82,5");
+  await expect(page.getByLabel("Cintura (cm)")).toHaveValue("86");
+  await page.getByRole("button", { name: "Nutricionista" }).click();
+  await page.getByRole("button", { name: "Guardar medición" }).click();
+  await expect(page.getByText("82,5 kg")).toBeVisible();
+  await page.reload();
+  await expect(page.getByText("86 cm")).toBeVisible();
+  await expect(page.getByRole("button", { name: /15\/08\/2026/ })).toHaveCount(1);
+});
+
+test("agrega fotos de cámara una a una, cancela la lectura y separa fechas distintas", async ({ page }) => {
+  test.setTimeout(75000);
+  await openComposition(page);
+  const a = await photo(page, "foto.png", ["Fecha 15/08/2026", "Peso 82,5 kg"]);
+  const b = await photo(page, "foto.png", ["Fecha 12/07/2026", "Peso 78,5 kg"]);
+  const c = await photo(page, "foto.png", ["Fecha 15/08/2026", "Cintura 86 cm"]);
+  await (await choose(page, "Tomar foto del informe")).setFiles(a);
+  for (const file of [b, c]) {
+    const camera = await choose(page, "Tomar otra foto");
+    expect(await camera.element().getAttribute("capture")).toBe("environment");
+    await camera.setFiles(file);
+  }
+  const read = page.getByRole("button", { name: "Leer 3 páginas" });
+  await read.click();
+  await page.getByRole("button", { name: "Cancelar lectura" }).click();
+  await read.click();
+  await expect(page.getByText(/Hay fechas distintas/)).toBeVisible({ timeout: 45000 });
+  await expect(page.getByRole("button", { name: "Guardar medición" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Quitar página 2" }).click();
+  await page.getByRole("button", { name: "Leer 2 páginas" }).click();
+  await expect(page.getByLabel("Fecha de medición")).toHaveValue("15/08/2026");
+  await expect(page.getByLabel("Peso (kg)")).toHaveValue("82,5");
+  await expect(page.getByLabel("Cintura (cm)")).toHaveValue("86");
+  await page.getByRole("button", { name: "Cambiar o agregar fotos" }).click();
+  await expect(page.getByRole("button", { name: /Quitar página/ })).toHaveCount(2);
 });
