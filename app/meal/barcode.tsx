@@ -1,5 +1,5 @@
 import { invalidateMealQueries } from "@/utils/invalidateMealQueries";
-import { getDateKey, parseDecimal } from "@/utils/dates";
+import { getDateKey, parseDecimal, mealMoment } from "@/utils/dates";
 import { showAlert, showToast } from "@/utils/alerts";
 import React, { useEffect, useState } from "react";
 import {
@@ -42,14 +42,6 @@ import {
   ProductCompareCard,
 } from "@/components/meal/barcode";
 
-function guessChileanMealTypeByHour(): MealType {
-  const hour = new Date().getHours();
-  if (hour >= 5 && hour < 11) return "desayuno";
-  if (hour >= 11 && hour < 16) return "almuerzo";
-  if (hour >= 16 && hour < 19) return "snack";
-  return "cena";
-}
-
 const MEAL_TYPE_LABELS: Record<MealType, string> = {
   desayuno: "Desayuno",
   almuerzo: "Almuerzo",
@@ -69,15 +61,11 @@ export default function BarcodeScreen() {
   const { addItem, setMealType, loggedAt, reset } = useMealReviewStore();
   const { analyzeProductPhoto } = useMealAnalysis();
   const { restrictions, customAllergies } = useDietaryPreferences();
-  const { data: dailyNutrition } = useDailyNutrition();
+  const { data: dailyNutrition } = useDailyNutrition(loggedAt ? new Date(loggedAt) : undefined);
   const { addManualItem, isAdding: isAddingShopping } = useShoppingList();
 
-  const remainingCalories = dailyNutrition
-    ? Math.max(0, dailyNutrition.goal.calories - dailyNutrition.consumed.calories)
-    : undefined;
-  const remainingProtein = dailyNutrition
-    ? Math.max(0, dailyNutrition.goal.protein_g - dailyNutrition.consumed.protein)
-    : undefined;
+  const remainingCalories = dailyNutrition?.remaining.calories;
+  const remainingProtein = dailyNutrition?.remaining.protein;
 
   const [selectedMealType, setSelectedMealType] = useState<MealType>(() => {
     if (
@@ -90,7 +78,7 @@ export default function BarcodeScreen() {
     if (storeState.items.length > 0) {
       return storeState.mealType;
     }
-    return guessChileanMealTypeByHour();
+    return mealMoment();
   });
   const [savingDirect, setSavingDirect] = useState(false);
 

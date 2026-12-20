@@ -31,15 +31,15 @@ export function AppGuideModal({ visible, onClose }: AppGuideModalProps) {
     {
       icon: <Plus size={22} color="#FFFFFF" strokeWidth={3} />,
       iconBg: colors.primary,
-      title: "Botón Central (+) 'Registrar'",
+      title: "Registrar una comida",
       subtitle: "Tu botón principal para agregar comidas",
-      desc: "Tócalo en cualquier momento para registrar lo que comiste. Tienes 4 formas: tomar una foto con IA, dictar por voz, escanear el código de barras o elegir tus favoritas.",
+      desc: "Elige el momento del día y busca un alimento o usa foto, voz, código o favoritos. En Etiqueta y porción puedes copiar valores por 100 g o ml.",
     },
     {
       icon: <Camera size={22} color="#FFFFFF" />,
       iconBg: "#4F46E5",
       title: "Foto IA (Reconocimiento Automático)",
-      subtitle: "El método más rápido y mágico",
+      subtitle: "Revisa la cantidad antes de guardar",
       desc: "Simplemente toma una foto de tu plato. La inteligencia artificial identificará los alimentos, estimará el peso en gramos y calculará las calorías y proteínas.",
     },
     {
@@ -66,9 +66,9 @@ export function AppGuideModal({ visible, onClose }: AppGuideModalProps) {
     {
       icon: <Droplets size={22} color="#FFFFFF" />,
       iconBg: "#0284C7",
-      title: "Control de Agua (+250 / +500 ml)",
+      title: "Agua y actividad",
       subtitle: "Hidratación en 1 toque",
-      desc: "Toca los botones del widget de agua para sumar vasos rápidamente hasta alcanzar tu meta de 2.000 ml diarios.",
+      desc: "Suma una cantidad o deshaz el último registro. El ejercicio se muestra aparte. En Repartir saldo puedes dividir las calorías y proteína entre tus próximas comidas.",
     },
   ];
 

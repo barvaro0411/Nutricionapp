@@ -9,6 +9,7 @@ export interface QueuedMutation {
   createdAt: number;
   attempts: number;
   tag?: string;
+  ownerId?: string;
   lastAttemptAt?: number;
   error?: string;
 }
@@ -53,21 +54,21 @@ function openDB(): Promise<IDBDatabase> {
 export async function enqueueMutation(mutation: QueuedMutation): Promise<void> {
   const idb = getIDB();
   if (!idb) {
+    if (typeof document !== "undefined") throw new Error("Tu navegador no permite guardar sin conexión.");
+    inMemoryQueue = inMemoryQueue.filter(item => item.id !== mutation.id);
     inMemoryQueue.push(mutation);
     return;
   }
-
+  const db = await openDB();
   try {
-    const db = await openDB();
-    return new Promise((resolve, reject) => {
+    await new Promise<void>((resolve, reject) => {
       const tx = db.transaction(STORE_NAME, "readwrite");
-      const store = tx.objectStore(STORE_NAME);
-      const req = store.put(mutation);
-      req.onsuccess = () => resolve();
-      req.onerror = () => reject(req.error);
+      tx.oncomplete = () => resolve();
+      tx.onabort = () => reject(tx.error ?? new Error("No se confirmó el guardado local."));
+      tx.objectStore(STORE_NAME).put(mutation);
     });
-  } catch {
-    inMemoryQueue.push(mutation);
+  } finally {
+    db.close();
   }
 }
 
@@ -162,15 +163,22 @@ export async function clearQueue(): Promise<void> {
   }
 }
 
-/** Actualiza el access token de Supabase en todas las mutaciones en espera */
-export async function updateAccessTokens(newAccessToken: string): Promise<void> {
-  const queued = await getQueuedMutations();
-  for (const item of queued) {
-    if (item.headers?.Authorization) {
-      item.headers.Authorization = `Bearer ${newAccessToken}`;
-      await updateQueuedMutation(item);
-    }
+// Las comidas anteriores a ownerId no incluyen el usuario en el cuerpo.
+// Solo pertenecen a la sesión actual si conservan exactamente su autorización.
+export interface QueueSession { user: { id: string }; access_token: string }
+
+export function belongsToSession(item: QueuedMutation, session: QueueSession) {
+  const id = session.user.id;
+  if (!id || !session.access_token || item.method !== "POST") return false;
+  if (item.tag === "water" && item.url === `${supabaseUrl}/rest/v1/water_logs`) {
+    return item.body?.user_id === id && (!item.ownerId || item.ownerId === id);
   }
+  if (item.tag !== "meal" || item.url !== `${supabaseUrl}/rest/v1/rpc/save_meal`) return false;
+  return item.ownerId ? item.ownerId === id : item.headers.Authorization === `Bearer ${session.access_token}`;
+}
+
+export async function sessionQueue(session: QueueSession) {
+  return (await getQueuedMutations()).filter(item => belongsToSession(item, session));
 }
 
 /** Solicita Background Sync al navegador */
@@ -197,6 +205,7 @@ export async function requestBackgroundSync(): Promise<boolean> {
 /** Construye una mutación auto-contenida para guardar una comida via RPC save_meal */
 export function buildMealMutation(params: {
   id: string;
+  userId: string;
   accessToken: string;
   mealType: string;
   items: any[];
@@ -207,6 +216,7 @@ export function buildMealMutation(params: {
 }): QueuedMutation {
   return {
     id: params.id,
+    ownerId: params.userId,
     url: `${supabaseUrl}/rest/v1/rpc/save_meal`,
     method: "POST",
     headers: {
@@ -239,6 +249,7 @@ export function buildWaterMutation(params: {
 }): QueuedMutation {
   return {
     id: params.id,
+    ownerId: params.userId,
     url: `${supabaseUrl}/rest/v1/water_logs`,
     method: "POST",
     headers: {

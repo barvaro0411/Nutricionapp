@@ -1,5 +1,5 @@
 import React from "react";
-import { TouchableOpacity, Text, StyleSheet, View } from "react-native";
+import { TouchableOpacity, Text, StyleSheet, View, useWindowDimensions } from "react-native";
 import { Flame } from "lucide-react-native";
 import { useUserStreak } from "@/hooks/useUserStreak";
 import { colors } from "@/constants/colors";
@@ -9,6 +9,7 @@ interface StreakBadgeProps {
 }
 
 export function StreakBadge({ onPress }: StreakBadgeProps) {
+  const compact = useWindowDimensions().width < 380;
   const { data } = useUserStreak();
   const streak = data?.currentStreak ?? 0;
   const hasLoggedToday = data?.hasLoggedToday ?? false;
@@ -44,7 +45,7 @@ export function StreakBadge({ onPress }: StreakBadgeProps) {
           hasLoggedToday ? styles.labelActive : streak > 0 ? styles.labelPending : styles.labelZero,
         ]}
       >
-        {streak > 0 && !hasLoggedToday ? duration + " · Ayer" : duration}
+        {compact ? streak : streak > 0 && !hasLoggedToday ? duration + " · Ayer" : duration}
       </Text>
     </TouchableOpacity>
   );
@@ -56,7 +57,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     paddingVertical: 6,
-    paddingHorizontal: 12,
+    paddingHorizontal: 9,
     borderRadius: 22,
     borderWidth: 1.5,
     gap: 7,

@@ -18,21 +18,18 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useMealReviewStore } from "@/stores/useMealReviewStore";
 import { useAuthStore } from "@/stores/useAuthStore";
 import { useFavoriteMeals } from "@/hooks/useFavoriteMeals";
-import { saveMealToDatabase } from "@/services/mealService";
+import { isQueuedMeal, saveMealToDatabase } from "@/services/mealService";
 import { VariantModal } from "@/components/meal/VariantModal";
 import { FavoritesModal } from "@/components/meal/FavoritesModal";
 import { UsdaSearchModal } from "@/components/meal/UsdaSearchModal";
 import { MealReviewItemCard } from "@/components/meal/MealReviewItemCard";
 import { ReviewPortionGuide } from "@/components/meal/ReviewPortionGuide";
-import {
-  ManualAddFoodForm,
-  ManualFoodDraft,
-  EMPTY_MANUAL_FOOD_DRAFT,
-} from "@/components/meal/ManualAddFoodForm";
+import { ManualAddFoodForm } from "@/components/meal/ManualAddFoodForm";
+import { ManualFoodDraft, EMPTY_MANUAL_FOOD_DRAFT } from "@/utils/manualFood";
 import { colors, shadows, layout } from "@/constants/colors";
-import { MealType, DetectedFoodItemSchema } from "@/types/meal";
-import { parseDecimal, getDateKey, APP_TIME_ZONE } from "@/utils/dates";
-import { parseQuantityInput, resolveItemUnit } from "@/utils/liquidUnits";
+import { MealType, DetectedFoodItem } from "@/types/meal";
+import { getDateKey, APP_TIME_ZONE } from "@/utils/dates";
+import { resolveItemUnit } from "@/utils/liquidUnits";
 import { useDietaryPreferences } from "@/hooks/useDietaryPreferences";
 import { DietaryRestriction } from "@/types/profile";
 import { evaluateFoodAlerts } from "@/utils/foodAlerts";
@@ -69,7 +66,6 @@ export default function MealReviewScreen() {
   const { user } = useAuthStore();
   const { saveFavorite, isSavingFavorite } = useFavoriteMeals();
   const { restrictions, customAllergies } = useDietaryPreferences();
-
 
   const {
     items,
@@ -183,7 +179,8 @@ export default function MealReviewScreen() {
       });
 
       // Invalidar queries de TanStack para refrescar Dashboard, Historial y Racha de inmediato
-      await invalidateMealQueries(queryClient);
+      const queued = isQueuedMeal(result);
+      if (!queued) await invalidateMealQueries(queryClient);
 
       // Guardar correcciones personales en el dispositivo para recordar porciones futuras (Ley 21.719)
       for (let i = 0; i < items.length; i++) {
@@ -193,7 +190,7 @@ export default function MealReviewScreen() {
         }
       }
 
-      if ((result as any)?.offline) {
+      if (queued) {
         showToast({
           type: "info",
           title: "Guardado sin conexión",
@@ -216,42 +213,8 @@ export default function MealReviewScreen() {
     }
   };
 
-  const handleAddNewItem = () => {
-    if (!manualDraft.name.trim()) return;
-    const parseRes = parseQuantityInput(manualDraft.grams, manualDraft.unit);
-    if (!parseRes.ok || parseRes.value <= 0) {
-      showAlert("Cantidad inválida", parseRes.ok ? "Ingresa una cantidad mayor que cero." : parseRes.error);
-      return;
-    }
-    const calories = parseDecimal(manualDraft.calories);
-    const protein = parseDecimal(manualDraft.protein);
-    const carbs = parseDecimal(manualDraft.carbs);
-    const fat = parseDecimal(manualDraft.fat);
-    const validation = DetectedFoodItemSchema.safeParse({
-      food: manualDraft.name.trim(),
-      grams: parseRes.value,
-      unit: parseRes.unit,
-      calories,
-      protein,
-      carbs,
-      fat,
-    });
-    if (!validation.success) {
-      showAlert("Datos inválidos", "Ingresa cantidades y nutrientes válidos, sin números negativos.");
-      return;
-    }
-
-    addItem({
-      food: manualDraft.name.trim(),
-      grams: parseRes.value,
-      unit: parseRes.unit,
-      calories,
-      protein,
-      carbs,
-      fat,
-      confidence: 1.0,
-    });
-
+  const handleAddNewItem = (item: DetectedFoodItem) => {
+    addItem(item);
     setManualDraft(EMPTY_MANUAL_FOOD_DRAFT);
     setShowAddModal(false);
   };
@@ -298,9 +261,9 @@ export default function MealReviewScreen() {
         </View>
 
         {/* Título de la lista */}
-        <View style={styles.listHeaderRow}>
+        {items.length > 0 && <View style={styles.listHeaderRow}>
           <Text style={styles.listHeaderTitle}>Tu comida · {items.length} {items.length === 1 ? "alimento" : "alimentos"}</Text>
-        </View>
+        </View>}
 
         {/* Lista de alimentos interactiva */}
         {items.map((item, index) => (
@@ -557,7 +520,6 @@ const styles = StyleSheet.create({
     fontWeight: "700",
   },
   addManualBtn: { minHeight: 44, justifyContent: "center", paddingHorizontal: 12 },
-  manualHelp: { color: colors.textSecondary, fontSize: 12, lineHeight: 18, marginBottom: 14 },
   topSummaryCard: {
     flexDirection: "row",
     backgroundColor: colors.card,

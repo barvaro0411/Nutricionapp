@@ -49,7 +49,12 @@ export function QuickWeightModal({
   }, [visible, currentWeightKg, targetWeightKg]);
 
   const handleAdjustWeight = (delta: number) => {
-    const current = parseDecimal(weightText) || currentWeightKg || 70;
+    const current = parseDecimal(weightText);
+    if (!Number.isFinite(current) || current < 30 || current > 300) {
+      setError("Ingresa tu peso antes de ajustarlo.");
+      return;
+    }
+    setError(null);
     const next = Math.max(30, Math.min(300, Math.round((current + delta) * 10) / 10));
     setWeightText(String(next));
   };

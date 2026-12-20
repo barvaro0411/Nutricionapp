@@ -1,3 +1,4 @@
+import { sumNutrition } from "@/utils/nutritionMath";
 import React, { useEffect, useRef, useState } from "react";
 import { View, Text, StyleSheet, Pressable, Image, ActivityIndicator } from "react-native";
 import {
@@ -94,12 +95,28 @@ export function MealCard({
     }
     prevHasMealsRef.current = hasMeals;
   }, [hasMeals]);
-  const totals = filteredMeals.reduce((sum, meal) => ({
-    calories: sum.calories + meal.total_calories,
-    protein: sum.protein + meal.total_protein,
-    carbs: sum.carbs + meal.total_carbs,
-    fat: sum.fat + meal.total_fat,
-  }), { calories: 0, protein: 0, carbs: 0, fat: 0 });
+  const totals = sumNutrition(filteredMeals.map(meal => ({
+    calories: meal.total_calories, protein: meal.total_protein,
+    carbs: meal.total_carbs, fat: meal.total_fat,
+  })));
+
+  if (!hasMeals && !yesterdayMeal) {
+    return (
+      <View testID={`meal-card-${mealType}`} style={[styles.card, styles.emptyRow]}>
+        <Pressable style={[styles.header, { flex: 1 }]} accessibilityRole="button"
+          accessibilityLabel={`Añadir alimento a ${meta.title}`} onPress={() => onAddPress(mealType)}>
+          <View style={[styles.iconWrap, { backgroundColor: meta.bg }]}><Icon size={21} color={meta.color} /></View>
+          <Text style={[styles.title, { flex: 1 }]}>{meta.title}</Text>
+          <Plus size={20} color={colors.primaryDark} />
+        </Pressable>
+        {onSuggestMeal && <Pressable accessibilityRole="button" accessibilityLabel={`Sugerir ${meta.title} con IA`}
+          style={styles.idea} onPress={() => onSuggestMeal(mealType)}>
+          <Sparkles size={16} color={colors.carbs} />
+          <Text style={styles.suggestText}>Ideas</Text>
+        </Pressable>}
+      </View>
+    );
+  }
 
   return (
     <View testID={`meal-card-${mealType}`} style={styles.card}>
@@ -157,7 +174,7 @@ export function MealCard({
                 {onMealPress && (
                   <View style={styles.editMealHintRow}>
                     <Pencil size={11} color={colors.primaryDark} />
-                    <Text style={styles.editMealHintText}>Toca para editar porción o borrar</Text>
+                    <Text style={styles.editMealHintText}>Editar registro</Text>
                   </View>
                 )}
               </Pressable>
@@ -255,7 +272,9 @@ export function MealCard({
 }
 
 const styles = StyleSheet.create({
-  card: { backgroundColor: colors.card, borderRadius: 24, padding: 16, borderWidth: 1, borderColor: colors.cardBorder, ...shadows.card },
+  emptyRow: { flexDirection: "row", gap: 14, paddingVertical: 6, alignItems: "center" },
+  idea: { minHeight: 44, paddingHorizontal: 8, flexDirection: "row", gap: 5, alignItems: "center", borderLeftWidth: 1, borderLeftColor: colors.cardBorder },
+  card: { backgroundColor: colors.card, borderRadius: 18, padding: 16, borderWidth: 1, borderColor: colors.cardBorder, ...shadows.card },
   header: { flexDirection: "row", alignItems: "center", gap: 10, minHeight: 56 },
   iconWrap: { width: 44, height: 44, borderRadius: 14, alignItems: "center", justifyContent: "center" },
   titleWrapper: { flex: 1, minWidth: 0 },

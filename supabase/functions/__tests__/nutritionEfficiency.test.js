@@ -12,8 +12,8 @@ test('portion scaling uses per-100 reference values and respects quantities and 
   const reference = { calories: 130, protein: 2.69, carbs: 28.17, fat: 0.28 };
   expect(scaleNutrition(reference, 150)).toEqual({ calories: 195, protein: 4, carbs: 42.3, fat: 0.4 });
   expect(() => scaleNutrition(reference, -10)).toThrow();
-  expect(remainingNutrition({ calories: 2000, protein: 120, carbs: 250, fat: 60 }, { calories: 2200, protein: 120.1, carbs: 200, fat: 60 }, 100))
-    .toEqual({ calories: -100, protein: -0.1, carbs: 50, fat: 0 });
+  expect(remainingNutrition({ calories: 2000, protein: 120, carbs: 250, fat: 60 }, { calories: 2200, protein: 120.1, carbs: 200, fat: 60 }))
+    .toEqual({ calories: -200, protein: -0.1, carbs: 50, fat: 0 });
 });
 
 test.each([

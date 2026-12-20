@@ -34,6 +34,7 @@ import { useAuthStore } from "@/stores/useAuthStore";
 import { MealType } from "@/types/meal";
 import { Recipe } from "@/types/recipe";
 import { showAlert, showToast } from "@/utils/alerts";
+import { meanTargets } from "@/utils/progressTargets";
 import { isRecipeCompatible } from "@/utils/foodAlerts";
 import {
   autoGenerateWeeklyPlan,
@@ -54,7 +55,7 @@ export default function WeeklyPlannerScreen() {
   const userId = useAuthStore((s) => s.user?.id || "");
   const { data: catalogRecipes, isLoading: loadingCatalog } = useRecipes();
   const { data: userRecipes, isLoading: loadingUser } = useUserRecipes();
-  const { restrictions, customAllergies } = useDietaryPreferences();
+  const { restrictions, customAllergies, isLoading: loadingFilters, isError: filtersError } = useDietaryPreferences();
   const { data: dailyNutrition } = useDailyNutrition();
   const { addBulkItems, isAdding, pendingCount } = useShoppingList();
 
@@ -114,10 +115,21 @@ export default function WeeklyPlannerScreen() {
     [plan, recipesById]
   );
 
-  const targetCalories = dailyNutrition?.goal.calories ?? 2000;
-  const targetProtein = dailyNutrition?.goal.protein_g ?? 120;
+  const weekTargets = dailyNutrition?.weekTargets;
+  const plannedTargets = weekTargets?.filter((_, day) =>
+    !weekSummary.plannedMeals || summarizeDayPlan(plan[WEEKLY_PLANNER_DAYS[(day + 6) % 7].id]).mealCount
+  );
+  const target = plannedTargets && meanTargets(plannedTargets);
 
   const handleAutoBuild = () => {
+    if (filtersError || loadingFilters) {
+      showAlert("Revisa tus preferencias", "No se pudieron verificar tus restricciones. Inténtalo nuevamente.");
+      return;
+    }
+    if (!target || !weekTargets) {
+      showAlert("Faltan tus metas", "Carga o completa tus metas en Perfil para personalizar la semana.");
+      return;
+    }
     if (!allRecipes.length) {
       showAlert(
         "Recetas cargando",
@@ -130,19 +142,26 @@ export default function WeeklyPlannerScreen() {
       recipes: allRecipes,
       restrictions,
       customAllergies,
-      targetCalories,
-      targetProtein,
+      weekTargets,
     });
 
-    persistPlan(generated);
-    showToast({
-      type: "success",
-      title: "¡Semana armada!",
-      message:
-        restrictions.length || customAllergies.length
-          ? `Se asignaron comidas compatibles (${compatibleCount} recetas aptas para tus filtros).`
-          : "Se armó tu menú de Lunes a Domingo. Toca cualquier comida para cambiarla.",
-    });
+    if (!compatibleCount) {
+      showAlert("No hay recetas para tus filtros", "Conservamos tu semana. Agrega recetas con ingredientes que se ajusten a tus restricciones.");
+      return;
+    }
+    const apply = () => {
+      persistPlan(generated);
+      showToast({
+        type: "success",
+        title: "Semana planificada",
+        message: "Revisa las porciones y los ingredientes antes de cocinar.",
+      });
+    };
+    if (!weekSummary.plannedMeals) return apply();
+    showAlert("¿Reemplazar tu semana?", "Se cambiarán las comidas y porciones que ya tienes planificadas.", [
+      { text: "Cancelar", style: "cancel" },
+      { text: "Reemplazar", onPress: apply },
+    ]);
   };
 
   const handleClearWeek = () => {
@@ -315,7 +334,7 @@ export default function WeeklyPlannerScreen() {
                   : "—"}
               </Text>
               <Text style={styles.heroKpiLbl}>
-                kcal prom/día (meta {Math.round(targetCalories)})
+                kcal/día{target ? ` · meta ${target.calories}` : ""}
               </Text>
             </View>
             <View style={styles.heroKpi}>
@@ -325,15 +344,18 @@ export default function WeeklyPlannerScreen() {
                   : "—"}
               </Text>
               <Text style={styles.heroKpiLbl}>
-                proteína/día (meta {Math.round(targetProtein)} g)
+                proteína/día{target ? ` · meta ${target.protein} g` : ""}
               </Text>
             </View>
           </View>
 
+          {(restrictions.length > 0 || customAllergies.length > 0) && (
+            <Text style={styles.heroKpiLbl}>Los filtros revisan nombres de alimentos. Verifica siempre los ingredientes y alérgenos en la etiqueta.</Text>
+          )}
           <View style={styles.heroActionsRow}>
             <TouchableOpacity
               style={styles.autoBtn}
-              disabled={isLoading}
+              disabled={isLoading || loadingFilters}
               onPress={handleAutoBuild}
               activeOpacity={0.85}
             >
@@ -444,7 +466,7 @@ export default function WeeklyPlannerScreen() {
                           )}
                         </View>
                         <Text style={styles.slotMacros}>
-                          {slot.caloriesPerServing} kcal · {slot.proteinPerServing}g P / porción
+                          {Math.round(slot.caloriesPerServing * slot.servings)} kcal · {(slot.proteinPerServing * slot.servings).toLocaleString("es-CL", { maximumFractionDigits: 1 })} g de proteína en total
                         </Text>
                       </TouchableOpacity>
 

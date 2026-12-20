@@ -51,9 +51,9 @@ export function DashboardHeader({
       {/* Encabezado limpio con Saludo, Tema, Guía y Racha */}
       <View style={styles.topHeader}>
         <View style={styles.greetingWrap}>
-          <Text style={styles.greetingEyebrow}>TU DIARIO PERSONAL</Text>
-          <Text accessibilityRole="header" style={styles.greetingTitle}>
-            {firstName ? `Hola, ${firstName}` : "Tu espacio de bienestar"}
+          <Text style={styles.greetingEyebrow}>NUTRICIÓN IA</Text>
+          <Text accessibilityRole="header" numberOfLines={2} style={styles.greetingTitle}>
+            {firstName ? `Hola, ${firstName}` : "Mi diario"}
           </Text>
         </View>
         <View style={styles.headerRightActions}>
@@ -159,8 +159,8 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    marginBottom: 16,
-    marginTop: 4,
+    marginBottom: 12,
+    marginTop: 0,
   },
   headerRightActions: {
     flexDirection: "row",
@@ -178,15 +178,15 @@ const styles = StyleSheet.create({
     borderColor: colors.cardBorder,
   },
   greetingWrap: {
-    flexGrow: 1,
-    maxWidth: "100%",
+    flex: 1,
+    minWidth: 0,
   },
   greetingEyebrow: {
-    fontSize: 9,
+    fontSize: 11,
     letterSpacing: 1.6,
     fontWeight: "700",
     color: colors.primary,
-    marginBottom: 7,
+    marginBottom: 4,
   },
   greetingTitle: {
     fontSize: 22,
@@ -199,7 +199,7 @@ const styles = StyleSheet.create({
     borderRadius: 24,
     paddingVertical: 6,
     paddingHorizontal: 10,
-    marginBottom: 16,
+    marginBottom: 12,
     borderWidth: 1,
     borderColor: colors.cardBorder,
     ...shadows.card,

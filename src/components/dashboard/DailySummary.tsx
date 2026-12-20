@@ -1,406 +1,158 @@
-import React, { useMemo } from "react";
+import React, { useState } from "react";
 import { View, Text, Pressable, StyleSheet, useWindowDimensions } from "react-native";
 import Svg, { Circle, G } from "react-native-svg";
-import { Flame } from "lucide-react-native";
+import { Activity, ChevronDown, ChevronUp, Utensils } from "lucide-react-native";
 import { colors, shadows } from "@/constants/colors";
-import { adjustGoalsForActivity } from "@/utils/nutritionCalculator";
+import { Nutrients, splitRemaining } from "@/utils/nutritionMath";
 
-interface DailySummaryProps {
-  calories: number;
-  calorieGoal: number;
-  protein: number;
-  proteinGoal: number;
-  carbs: number;
-  carbsGoal: number;
-  fat: number;
-  fatGoal: number;
+interface Props {
+  target: Nutrients;
+  consumed: Nutrients;
+  balance: Nutrients;
+  isMatchDay: boolean;
   burnedCalories: number;
   onExercisePress: () => void;
+  activityUnavailable: boolean;
+  loadingActivity: boolean;
 }
 
+const macroList = [
+  { key: "protein", label: "Proteína", color: "#C6B6FF" },
+  { key: "carbs", label: "Carbos", color: "#FFD08A" },
+  { key: "fat", label: "Grasas", color: "#8BD7F6" },
+] as const;
 const number = (value: number) => Math.round(value).toLocaleString("es-CL");
 
-function Nutrient({
-  label,
-  consumed,
-  goal,
-  color,
-  lightColor,
-  borderColor,
-}: {
-  label: string;
-  consumed: number;
-  goal: number;
-  color: string;
-  lightColor: string;
-  borderColor: string;
-}) {
-  const progress = goal > 0 ? Math.min(1, Math.max(0, consumed / goal)) : 0;
-  const pct = goal > 0 ? Math.round((consumed / goal) * 100) : 0;
-  const valueText = `${number(consumed)} de ${number(goal)} gramos`;
+function EnergyRing({ value, goal }: { value: number; goal: number }) {
+  const pct = goal > 0 ? Math.max(0, value / goal) : 0;
+  const length = 2 * Math.PI * 39;
+  const shade = pct > 1 ? "#FFD08A" : colors.mint;
+  const text = number(value) + " de " + number(goal) + " kilocalorías";
   return (
-    <View style={[styles.nutrient, { backgroundColor: lightColor, borderColor }]}>
-      <View style={styles.nutrientHeader}>
-        <View style={styles.nutrientLabel}>
-          <View style={[styles.dot, { backgroundColor: color }]} />
-          <Text style={styles.nutrientName}>{label}</Text>
-        </View>
-        <Text style={[styles.nutrientPct, { color }]}>{pct}%</Text>
-      </View>
-      <Text style={styles.nutrientValue} numberOfLines={1} adjustsFontSizeToFit>
-        {number(consumed)}
-        <Text style={styles.nutrientGoal}> / {number(goal)}g</Text>
-      </Text>
-      <View
-        style={styles.nutrientTrack}
-        accessibilityRole="progressbar"
-        accessibilityLabel={label}
-        accessibilityValue={{
-          min: 0,
-          max: Math.max(0, goal),
-          now: Math.min(Math.max(0, consumed), Math.max(0, goal)),
-          text: valueText,
-        }}
-        aria-valuemin={0}
-        aria-valuemax={Math.max(0, goal)}
-        aria-valuenow={Math.min(Math.max(0, consumed), Math.max(0, goal))}
-        aria-valuetext={valueText}
-      >
-        <View style={[styles.fill, { width: `${progress * 100}%`, backgroundColor: color }]} />
+    <View style={styles.ring} accessibilityRole="progressbar" accessibilityLabel="Calorías consumidas"
+      accessibilityValue={{ min: 0, max: goal, now: Math.min(value, goal), text }}
+      aria-valuemin={0} aria-valuemax={goal} aria-valuenow={Math.min(value, goal)} aria-valuetext={text}>
+      <Svg width={90} height={90} aria-hidden accessibilityElementsHidden>
+        <G rotation="-90" origin="45, 45">
+          <Circle cx={45} cy={45} r={39} stroke="#386456" strokeWidth={8} fill="none" />
+          {pct > 0 && <Circle cx={45} cy={45} r={39} stroke={shade} strokeWidth={8} fill="none"
+            strokeDasharray={`${length} ${length}`} strokeDashoffset={length * (1 - Math.min(1, pct))} strokeLinecap="round" />}
+        </G>
+      </Svg>
+      <View style={styles.ringLabel}>
+        <Text style={[styles.percent, { color: shade }]}>{number(pct * 100)}%</Text>
+        <Text style={styles.small}>de la meta</Text>
       </View>
     </View>
   );
 }
 
-export function DailySummary(props: DailySummaryProps) {
-  const { calories, calorieGoal, burnedCalories, onExercisePress } = props;
-  const { width } = useWindowDimensions();
-  const compact = width < 380;
-  const wide = width >= 820;
-
-  const adjustedGoals = useMemo(() => {
-    return adjustGoalsForActivity(
-      {
-        calories: calorieGoal,
-        proteinG: props.proteinGoal,
-        carbsG: props.carbsGoal,
-        fatG: props.fatGoal,
-      },
-      burnedCalories
-    );
-  }, [calorieGoal, props.proteinGoal, props.carbsGoal, props.fatGoal, burnedCalories]);
-
-  const budget = Math.max(0, adjustedGoals.calories);
-  const progress = budget > 0 ? Math.min(1, Math.max(0, calories / budget)) : 0;
-  const percent = budget > 0 ? Math.round((calories / budget) * 100) : 0;
-  const available = Math.max(0, budget - calories);
-  const over = Math.max(0, calories - budget);
-  const size = compact ? 100 : 112;
-  const radius = size / 2 - 8;
-  const circumference = 2 * Math.PI * radius;
-  const valueText = `${number(calories)} de ${number(budget)} kilocalorías`;
-
+function MealSplit({ balance }: { balance: Nutrients }) {
+  const [count, setCount] = useState(2);
+  const share = splitRemaining(balance, count);
   return (
-    <View testID="daily-summary" style={styles.card}>
-      <View style={styles.header}>
-        <Text accessibilityRole="header" style={styles.title}>Resumen diario</Text>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Registrar o ver ejercicio"
-          onPress={onExercisePress}
-          style={({ pressed }) => [styles.exercise, pressed && { opacity: 0.7 }]}
-        >
-          <Flame size={15} color={colors.primary} />
-          <Text style={styles.exerciseText}>
-            {burnedCalories > 0 ? `+${number(burnedCalories)} kcal` : "Actividad"}
-          </Text>
+    <View style={styles.split} testID="meal-split">
+      <Text style={styles.label}>¿Cuántas comidas te quedan?</Text>
+      <View style={styles.options}>
+        {[1, 2, 3, 4].map(n => (
+          <Pressable key={n} accessibilityRole="button" accessibilityLabel={`Repartir en ${n} ${n === 1 ? "comida" : "comidas"}`}
+            accessibilityState={{ selected: count === n }} aria-pressed={count === n}
+            style={[styles.option, count === n && styles.active]} onPress={() => setCount(n)}>
+            <Text style={[styles.label, count === n && { color: colors.forest }]}>{n}</Text>
+          </Pressable>
+        ))}
+      </View>
+      <Text style={styles.detail} accessibilityLiveRegion="polite" testID="portion-summary">
+        {number(share.calories)} kcal · {share.protein.toLocaleString("es-CL")} g de proteína por comida
+      </Text>
+      <Text style={styles.note}>Reparto aproximado del saldo en partes iguales. Tus metas y registros siguen iguales.</Text>
+    </View>
+  );
+}
+
+export function DailySummary({ target, consumed, balance, burnedCalories, isMatchDay, activityUnavailable, loadingActivity, onExercisePress }: Props) {
+  const [showSplit, setShowSplit] = useState(false);
+  const wide = useWindowDimensions().width >= 760;
+  const canSplit = Math.round(balance.calories) > 0;
+  const over = Math.round(balance.calories) < 0;
+  const Toggle = showSplit ? ChevronUp : ChevronDown;
+  return (
+    <View style={styles.card} testID="daily-summary">
+      <View style={[styles.body, wide && styles.wide]}>
+        <View style={[styles.energy, wide && styles.column]}>
+          <EnergyRing goal={target.calories} value={consumed.calories} />
+          <View style={styles.column}>
+            <Text style={styles.caption}>{over ? "Sobre la meta" : canSplit ? "Te quedan" : "Meta alcanzada"}</Text>
+            <Text numberOfLines={1} adjustsFontSizeToFit style={styles.main} testID="energy-balance">
+              {over ? "+" : ""}{number(Math.abs(balance.calories))}<Text style={styles.unit}> kcal</Text>
+            </Text>
+            <Text style={styles.note}>{number(consumed.calories)} de {number(target.calories)} kcal</Text>
+            {isMatchDay && <Text style={styles.match}>Día de carga</Text>}
+          </View>
+        </View>
+        <View style={[styles.macros, wide && styles.column]}>
+          {macroList.map(({ key, label, color }) => {
+            const value = consumed[key], goal = target[key];
+            const pct = goal > 0 ? Math.min(100, 100 * value / goal) : 0;
+            const text = `${number(value)} de ${number(goal)} gramos`;
+            return (
+              <View key={key} style={styles.column}>
+                <Text style={styles.label}>{label}</Text>
+                <View accessibilityRole="progressbar" accessibilityLabel={label} accessibilityValue={{ min: 0, max: goal, now: Math.min(value, goal), text }}
+                  aria-valuemin={0} aria-valuemax={goal} aria-valuenow={Math.min(value, goal)} aria-valuetext={text}
+                  style={styles.track}>
+                  <View style={{ width: `${pct}%`, height: "100%", borderRadius: 5, backgroundColor: color }} />
+                </View>
+                <Text style={styles.grams}>{number(value)}<Text style={styles.small}> / {number(goal)} g</Text></Text>
+              </View>
+            );
+          })}
+        </View>
+      </View>
+      <View style={styles.footer}>
+        {canSplit && (
+          <Pressable accessibilityRole="button" accessibilityLabel="Repartir saldo entre comidas" aria-expanded={showSplit}
+            accessibilityState={{ expanded: showSplit }} onPress={() => setShowSplit(v => !v)} style={styles.link}>
+            <Utensils size={15} color={colors.mint} />
+            <Text style={styles.linkText}>Repartir saldo</Text>
+            <Toggle size={15} color={colors.mint} />
+          </Pressable>
+        )}
+        <Pressable accessibilityRole="button" accessibilityLabel={activityUnavailable ? "Reintentar actividad" : "Registrar o ver ejercicio"} disabled={loadingActivity} style={styles.link} onPress={onExercisePress}>
+          <Activity size={16} color={colors.mint} />
+          <Text style={styles.linkText}>{loadingActivity ? "Cargando…" : activityUnavailable ? "Reintentar actividad" : burnedCalories > 0 ? `${number(burnedCalories)} kcal activas` : "Actividad"}</Text>
         </Pressable>
       </View>
-      <View style={wide ? styles.bodyWide : undefined}>
-        <View style={[styles.energyRow, wide && styles.energyWide]}>
-          <View
-            style={[styles.ring, { width: size, height: size }]}
-            accessibilityRole="progressbar"
-            accessibilityLabel="Calorías consumidas"
-            accessibilityValue={{
-              min: 0,
-              max: Math.round(budget),
-              now: Math.round(Math.min(Math.max(0, calories), budget)),
-              text: valueText,
-            }}
-            aria-valuemin={0}
-            aria-valuemax={Math.round(budget)}
-            aria-valuenow={Math.round(Math.min(Math.max(0, calories), budget))}
-            aria-valuetext={valueText}
-          >
-            <Svg width={size} height={size} aria-hidden accessibilityElementsHidden>
-              <G rotation="-90" origin={`${size / 2}, ${size / 2}`}>
-                <Circle
-                  cx={size / 2}
-                  cy={size / 2}
-                  r={radius}
-                  stroke={colors.surfaceMuted}
-                  strokeWidth={7}
-                  fill="none"
-                />
-                <Circle
-                  cx={size / 2}
-                  cy={size / 2}
-                  r={radius}
-                  stroke={over > 0 ? colors.warning : colors.primary}
-                  strokeWidth={7}
-                  fill="none"
-                  strokeDasharray={`${circumference} ${circumference}`}
-                  strokeDashoffset={circumference * (1 - progress)}
-                  strokeLinecap="round"
-                />
-              </G>
-            </Svg>
-            <View style={styles.ringCopy}>
-              <Text
-                numberOfLines={1}
-                adjustsFontSizeToFit
-                style={[styles.calories, compact && { fontSize: 24 }]}
-              >
-                {number(calories)}
-              </Text>
-              <Text style={styles.calorieUnit}>kcal consumidas</Text>
-            </View>
-          </View>
-          <View style={styles.energyDetails}>
-            <View style={styles.goalRow}>
-              <View style={styles.goalCopy}>
-                <Text style={styles.goalLabel}>Meta diaria</Text>
-                <Text style={styles.goalValue}>
-                  {number(calorieGoal)} <Text style={styles.unit}>kcal</Text>
-                </Text>
-              </View>
-
-              {over > 0 ? (
-                <View style={styles.overPill}>
-                  <Text style={styles.overPillLabel}>SOBRE META</Text>
-                  <Text style={styles.overPillValue}>
-                    +{number(over)} <Text style={styles.pillUnit}>kcal</Text>
-                  </Text>
-                </View>
-              ) : (
-                <View style={styles.availablePill}>
-                  <Text style={styles.pillLabel}>DISPONIBLES</Text>
-                  <Text style={styles.availablePillValue}>
-                    {number(available)} <Text style={styles.pillUnit}>kcal</Text>
-                  </Text>
-                </View>
-              )}
-            </View>
-
-            {burnedCalories > 0 && (
-              <Text style={styles.activityNote}>
-                +{number(burnedCalories)} kcal por actividad · total {number(budget)} kcal
-              </Text>
-            )}
-
-            <View style={styles.percentRow}>
-              <Text style={styles.percent}>{percent}%</Text>
-              <Text style={styles.percentLabel}>del presupuesto diario</Text>
-            </View>
-            <View style={styles.track}>
-              <View
-                style={[
-                  styles.fill,
-                  {
-                    width: `${progress * 100}%`,
-                    backgroundColor: over > 0 ? colors.warning : colors.primary,
-                  },
-                ]}
-              />
-            </View>
-          </View>
-        </View>
-        <View style={[styles.nutrients, wide && styles.nutrientsWide]}>
-          <View style={styles.nutrientsHeaderRow}>
-            <Text accessibilityRole="header" style={styles.nutrientsTitle}>Tus nutrientes</Text>
-            {burnedCalories > 0 && (
-              <Text style={styles.activityBadge}>
-                +{Math.round((burnedCalories * 0.75) / 4)}g carbos por actividad
-              </Text>
-            )}
-          </View>
-          <View style={styles.nutrientRow}>
-            <Nutrient
-              label="Proteína"
-              consumed={props.protein}
-              goal={adjustedGoals.proteinG}
-              color={colors.protein}
-              lightColor={colors.proteinLight}
-              borderColor={colors.cardBorder}
-            />
-            <Nutrient
-              label="Carbos"
-              consumed={props.carbs}
-              goal={adjustedGoals.carbsG}
-              color={colors.carbs}
-              lightColor={colors.carbsLight}
-              borderColor={colors.cardBorder}
-            />
-            <Nutrient
-              label="Grasas"
-              consumed={props.fat}
-              goal={adjustedGoals.fatG}
-              color={colors.fat}
-              lightColor={colors.fatLight}
-              borderColor={colors.cardBorder}
-            />
-          </View>
-        </View>
-      </View>
+      {showSplit && canSplit && <MealSplit balance={balance} />}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  card: {
-    backgroundColor: colors.card,
-    padding: 18,
-    borderRadius: 24,
-    borderWidth: 1,
-    borderColor: colors.cardBorder,
-    marginBottom: 16,
-    ...shadows.card,
-  },
-  header: { flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 12 },
-  title: { flex: 1, fontSize: 17, lineHeight: 22, fontWeight: "800", color: colors.text, letterSpacing: -0.3 },
-  bodyWide: { flexDirection: "row", alignItems: "center", gap: 24 },
-  energyWide: { width: 380 },
-  energyRow: { flexDirection: "row", alignItems: "center", gap: 16 },
-  ring: { alignItems: "center", justifyContent: "center" },
-  ringCopy: { position: "absolute", alignItems: "center", maxWidth: "80%" },
-  calories: { fontSize: 27, lineHeight: 32, fontWeight: "800", letterSpacing: -0.8, color: colors.text },
-  calorieUnit: { fontSize: 9.5, lineHeight: 12, color: colors.textSecondary, marginTop: 2, textAlign: "center" },
-  energyDetails: { flex: 1, minWidth: 0, gap: 5 },
-  goalRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    flexWrap: "wrap",
-    gap: 8,
-  },
-  goalCopy: { minWidth: 0 },
-  goalLabel: { fontSize: 11.5, lineHeight: 15, color: colors.textSecondary },
-  goalValue: { fontSize: 21, lineHeight: 26, fontWeight: "800", color: colors.text },
-  availablePill: {
-    backgroundColor: colors.primaryLight,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: colors.cardBorder,
-    alignItems: "flex-end",
-  },
-  overPill: {
-    backgroundColor: colors.warningLight,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: colors.warning,
-    alignItems: "flex-end",
-  },
-  pillLabel: {
-    fontSize: 8.5,
-    fontWeight: "800",
-    color: colors.primaryDark,
-    letterSpacing: 0.5,
-  },
-  overPillLabel: {
-    fontSize: 8.5,
-    fontWeight: "800",
-    color: colors.warning,
-    letterSpacing: 0.5,
-  },
-  availablePillValue: {
-    fontSize: 15,
-    fontWeight: "900",
-    color: colors.primaryDark,
-    letterSpacing: -0.3,
-  },
-  overPillValue: {
-    fontSize: 15,
-    fontWeight: "900",
-    color: colors.warning,
-    letterSpacing: -0.3,
-  },
-  pillUnit: {
-    fontSize: 10.5,
-    fontWeight: "700",
-  },
-  activityNote: { fontSize: 10, lineHeight: 14, color: colors.textSecondary },
-  unit: { fontSize: 11, fontWeight: "500", color: colors.textSecondary },
-  percentRow: { flexDirection: "row", alignItems: "baseline", flexWrap: "wrap", gap: 5, marginTop: 2 },
-  percent: { color: colors.primaryDark, fontSize: 13.5, lineHeight: 17, fontWeight: "800" },
-  percentLabel: { color: colors.textSecondary, fontSize: 10.5, lineHeight: 14 },
-  track: { height: 6, backgroundColor: colors.surfaceMuted, borderRadius: 3, overflow: "hidden", marginTop: 4 },
-  fill: { height: "100%", borderRadius: 3 },
-  nutrients: { marginTop: 14, paddingTop: 12, borderTopWidth: 1, borderTopColor: colors.cardBorder },
-  nutrientsWide: {
-    flex: 1,
-    minWidth: 0,
-    marginTop: 0,
-    paddingTop: 0,
-    borderTopWidth: 0,
-    paddingLeft: 24,
-    borderLeftWidth: 1,
-    borderLeftColor: colors.cardBorder,
-  },
-  nutrientsHeaderRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    flexWrap: "wrap",
-    gap: 6,
-    marginBottom: 10,
-  },
-  nutrientsTitle: { fontSize: 11.5, lineHeight: 14, color: colors.textSecondary, fontWeight: "700" },
-  activityBadge: {
-    fontSize: 10,
-    lineHeight: 14,
-    fontWeight: "700",
-    color: colors.primaryDark,
-    backgroundColor: colors.primaryLight,
-    paddingHorizontal: 7,
-    paddingVertical: 2,
-    borderRadius: 6,
-  },
-  nutrientRow: { flexDirection: "row", gap: 8 },
-  nutrient: {
-    flex: 1,
-    minWidth: 0,
-    padding: 6,
-    borderRadius: 14,
-    borderWidth: 1,
-  },
-  nutrientHeader: {
-    flexWrap: "wrap",
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    marginBottom: 4,
-  },
-  nutrientLabel: { flexDirection: "row", alignItems: "center", gap: 4 },
-  dot: { width: 6, height: 6, borderRadius: 3 },
-  nutrientName: { fontSize: 10.5, lineHeight: 13, fontWeight: "700", color: colors.text },
-  nutrientPct: { fontSize: 10, fontWeight: "800" },
-  nutrientValue: { fontSize: 14.5, lineHeight: 18, fontWeight: "800", color: colors.text, marginTop: 2 },
-  nutrientGoal: { fontSize: 10, fontWeight: "600", color: colors.textSecondary },
-  nutrientTrack: { height: 5, backgroundColor: colors.surfaceMuted, borderRadius: 2.5, overflow: "hidden", marginTop: 5 },
-
-  exercise: {
-    minHeight: 38,
-    paddingHorizontal: 10,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 5,
-    backgroundColor: colors.primaryLight,
-    borderRadius: 12,
-  },
-  exerciseText: { fontSize: 11, lineHeight: 17, color: colors.primaryDark, fontWeight: "600" },
+  card: { backgroundColor: colors.forest, borderRadius: 24, paddingHorizontal: 18, paddingTop: 19, paddingBottom: 4, ...shadows.card },
+  body: { gap: 19 },
+  wide: { flexDirection: "row", gap: 28, alignItems: "center" },
+  energy: { flexDirection: "row", gap: 18, alignItems: "center" },
+  column: { flex: 1, minWidth: 0 },
+  ring: { width: 90, height: 90 },
+  ringLabel: { ...StyleSheet.absoluteFillObject, alignItems: "center", justifyContent: "center" },
+  percent: { fontSize: 20, letterSpacing: -0.6, fontWeight: "800" },
+  caption: { color: "#D0E7DB", fontSize: 14, fontWeight: "600" },
+  main: { color: "white", fontWeight: "800", fontSize: 36, letterSpacing: -1, marginVertical: 2 },
+  unit: { fontWeight: "500", fontSize: 17, letterSpacing: 0, color: colors.mint },
+  note: { color: "#D0E7DB", fontSize: 13, lineHeight: 18 },
+  match: { color: "#FFD08A", fontSize: 12, marginTop: 4, fontWeight: "700" },
+  macros: { flexDirection: "row", gap: 14 },
+  label: { color: "#FFF", fontWeight: "600", fontSize: 13 },
+  grams: { color: "#FFF", fontSize: 16, fontWeight: "700" },
+  small: { fontSize: 11.5, color: "#CEDEDA", fontWeight: "500" },
+  track: { width: "100%", height: 6, borderRadius: 5, backgroundColor: "#386456", marginVertical: 8 },
+  footer: { marginTop: 15, paddingTop: 2, flexDirection: "row", justifyContent: "space-between", flexWrap: "wrap", gap: 3, borderTopWidth: 1, borderTopColor: "#386456" },
+  link: { minHeight: 44, flexDirection: "row", alignItems: "center", gap: 5 },
+  linkText: { color: colors.mint, fontWeight: "700", fontSize: 13 },
+  split: { paddingBottom: 14, paddingTop: 6, gap: 9 },
+  options: { flexDirection: "row", gap: 8 },
+  option: { minHeight: 44, flex: 1, justifyContent: "center", alignItems: "center", borderRadius: 12, backgroundColor: "#285849" },
+  active: { backgroundColor: colors.mint },
+  detail: { color: "white", fontSize: 16, fontWeight: "700", lineHeight: 21 },
 });

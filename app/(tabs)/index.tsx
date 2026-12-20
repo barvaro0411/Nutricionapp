@@ -1,10 +1,12 @@
 import { invalidateMealQueries } from "@/utils/invalidateMealQueries";
 import { useMealReviewStore } from "@/stores/useMealReviewStore";
-import { useQuickLogStore } from "@/stores/useQuickLogStore";
+import { useAiConsent } from "@/hooks/useAiConsent";
+import { AiConsentModal } from "@/components/common/AiConsentModal";
 import { useChileToday } from "@/hooks/useChileToday";
 import { usePersonalPlan } from "@/hooks/usePersonalPlan";
 import {
   getDateKey,
+  mealMoment,
   dateForMealRoute,
   loggedAtForDate,
   APP_TIME_ZONE,
@@ -12,7 +14,6 @@ import {
 import { showAlert, showToast } from "@/utils/alerts";
 import React, { useState, useMemo, Suspense, lazy } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { adjustGoalsForActivity } from "@/utils/nutritionCalculator";
 import {
   View,
   Text,
@@ -24,14 +25,14 @@ import {
   useWindowDimensions,
 } from "react-native";
 import { useRouter, useLocalSearchParams } from "expo-router";
-import { ArrowUpRight, Plus } from "lucide-react-native";
+import { Plus } from "lucide-react-native";
 import { useThemeStore } from "@/stores/useThemeStore";
 import { useDailyNutrition } from "@/hooks/useDailyNutrition";
 import { useWaterTracker } from "@/hooks/useWaterTracker";
 import { useYesterdayMeals, YesterdayMealOption } from "@/hooks/useYesterdayMeal";
 import { useActivitySync } from "@/hooks/useActivitySync";
 import { useAdaptiveReminders } from "@/hooks/useAdaptiveReminders";
-import { saveMealToDatabase } from "@/services/mealService";
+import { isQueuedMeal, saveMealToDatabase } from "@/services/mealService";
 import { DailySummary } from "@/components/dashboard/DailySummary";
 import { DashboardHeader } from "@/components/dashboard/DashboardHeader";
 import {
@@ -96,8 +97,18 @@ export default function DashboardScreen() {
     useMealReviewStore.getState().reset();
     useMealReviewStore.getState().setLoggedAt(loggedAtForDate(selectedDate));
   };
-  const { showTextVoice, showFavorites, closeTextVoice, closeFavorites } =
-    useQuickLogStore();
+  const { hasConsent, setConsent, isUpdating } = useAiConsent();
+  const [pendingAI, setPendingAI] = useState<"camera" | "voice" | null>(null);
+  const openAI = (method: "camera" | "voice") => {
+    beginMeal();
+    const type = mealMoment();
+    if (method === "camera") {
+      router.push({ pathname: "/meal/camera", params: { suggestedMealType: type } });
+    } else {
+      setActiveMealType(type);
+      setShowTextVoiceModal(true);
+    }
+  };
   const [showTextVoiceModal, setShowTextVoiceModal] = useState(false);
   const [showFavoritesModal, setShowFavoritesModal] = useState(false);
   const [showActivityModal, setShowActivityModal] = useState(false);
@@ -120,20 +131,8 @@ export default function DashboardScreen() {
     isRemoving,
     lastAmountMl,
   } = useWaterTracker(selectedDate);
-  const { burnedCalories, steps, logActivity } = useActivitySync(selectedDate);
+  const { burnedCalories, steps, logActivity, isLoading: loadingActivity, error: activityError, refetch: refreshActivity } = useActivitySync(selectedDate);
   useAdaptiveReminders();
-
-  const adjustedGoals = useMemo(() => {
-    return adjustGoalsForActivity(
-      {
-        calories: data?.goal.calories ?? 2000,
-        proteinG: data?.goal.protein_g ?? 140,
-        carbsG: data?.goal.carbs_g ?? 220,
-        fatG: data?.goal.fat_g ?? 65,
-      },
-      burnedCalories
-    );
-  }, [data?.goal, burnedCalories]);
 
   const isToday = getDateKey(selectedDate) === todayKey;
 
@@ -172,7 +171,7 @@ export default function DashboardScreen() {
         nutrition_reference: i.nutrition_reference,
       }));
 
-      await saveMealToDatabase({
+      const result = await saveMealToDatabase({
         userId: user.id,
         mealType: yesterdayMeal.meal_type,
         imagePath: null,
@@ -187,10 +186,11 @@ export default function DashboardScreen() {
         loggedAt: new Date(loggedAtForDate(selectedDate)),
       });
 
-      await invalidateMealQueries(queryClient);
+      const queued = isQueuedMeal(result);
+      if (!queued) await invalidateMealQueries(queryClient);
       showToast({
         type: "success",
-        title: "¡Guardado en 1 toque!",
+        title: queued ? "Pendiente de sincronización" : "¡Guardado en 1 toque!",
         message: `${yesterdayMeal.summaryLabel} (${Math.round(yesterdayMeal.total_calories)} kcal)`,
       });
     } catch (err: any) {
@@ -215,14 +215,9 @@ export default function DashboardScreen() {
         : mealType === "cena"
         ? "Once / Cena"
         : "Colación";
-    const remainingCal = Math.max(
-      0,
-      adjustedGoals.calories - (data?.consumed.calories || 0)
-    );
-    const remainingProt = Math.max(
-      0,
-      adjustedGoals.proteinG - (data?.consumed.protein || 0)
-    );
+    if (!data || !isToday) return;
+    const remainingCal = data.remaining.calories;
+    const remainingProt = data.remaining.protein;
     const calText = Math.round(remainingCal).toLocaleString("es-CL");
     const protText = Math.round(remainingProt).toLocaleString("es-CL");
 
@@ -290,7 +285,7 @@ export default function DashboardScreen() {
             <ActivityIndicator size="large" color={colors.primary} />
             <Text style={styles.loaderText}>Cargando tu progreso...</Text>
           </View>
-        ) : error ? (
+        ) : error || !data ? (
           <StateCard
             title="No pudimos cargar tu día"
             message="Revisa tu conexión e inténtalo de nuevo. Tus registros guardados siguen en tu cuenta."
@@ -298,29 +293,24 @@ export default function DashboardScreen() {
           />
         ) : (
           <>
-            {/* Resumen Diario: Calorías y Macronutrientes primero */}
             <DailySummary
-              calorieGoal={data?.goal.calories ?? 2000}
-              calories={data?.consumed.calories ?? 0}
-              protein={data?.consumed.protein ?? 0}
-              proteinGoal={data?.goal.protein_g ?? 140}
-              carbs={data?.consumed.carbs ?? 0}
-              carbsGoal={data?.goal.carbs_g ?? 220}
-              fat={data?.consumed.fat ?? 0}
-              fatGoal={data?.goal.fat_g ?? 65}
+              key={data.dateString}
+              target={data.target}
+              consumed={data.consumed}
+              balance={data.balance}
+              isMatchDay={data.isMatchDay}
               burnedCalories={burnedCalories}
-              onExercisePress={() => setShowActivityModal(true)}
+              activityUnavailable={!!activityError}
+              loadingActivity={loadingActivity}
+              onExercisePress={() => {
+                if (activityError) void refreshActivity();
+                else if (!loadingActivity) setShowActivityModal(true);
+              }}
             />
 
             <DashboardQuickActions
-              onCamera={() => {
-                beginMeal();
-                router.push("/meal/camera");
-              }}
-              onTextVoice={() => {
-                beginMeal();
-                setShowTextVoiceModal(true);
-              }}
+              onCamera={() => hasConsent ? openAI("camera") : setPendingAI("camera")}
+              onTextVoice={() => hasConsent ? openAI("voice") : setPendingAI("voice")}
               onBarcode={() => {
                 beginMeal();
                 router.push("/meal/barcode");
@@ -371,7 +361,7 @@ export default function DashboardScreen() {
                 <Text style={styles.mealsDescription}>
                   {distinctMoments > 0
                     ? `${distinctMoments} de 4 momentos · ${totalFoodsCount} ${totalFoodsCount === 1 ? "alimento" : "alimentos"}`
-                    : "Toca + en cualquier comida o usa los atajos rápidos"}
+                    : "Aún no hay registros"}
                 </Text>
               </View>
               <View style={styles.mealsHeadingActions}>
@@ -388,15 +378,6 @@ export default function DashboardScreen() {
                   <Plus size={15} color="#FFFFFF" strokeWidth={2.6} />
                   <Text style={styles.addMealPillText}>Añadir</Text>
                 </TouchableOpacity>
-                <TouchableOpacity
-                  accessibilityRole="button"
-                  accessibilityLabel="Ver tendencias de alimentación"
-                  onPress={() => router.push("/(tabs)/history")}
-                  style={styles.progressLink}
-                >
-                  <Text style={styles.progressLinkText}>Progreso</Text>
-                  <ArrowUpRight size={15} color={colors.primary} />
-                </TouchableOpacity>
               </View>
             </View>
 
@@ -404,7 +385,7 @@ export default function DashboardScreen() {
               {(["desayuno", "almuerzo", "cena", "snack"] as MealType[]).map(
                 (type) => (
                   <View
-                    key={type}
+                    key={data.dateString + type}
                     style={[
                       styles.mealGridItem,
                       wide && styles.mealGridItemWide,
@@ -415,7 +396,7 @@ export default function DashboardScreen() {
                       meals={data?.meals || []}
                       onAddPress={handleAddMeal}
                       onMealPress={(meal) => setEditingMeal(meal)}
-                      onSuggestMeal={handleSuggestMeal}
+                      onSuggestMeal={isToday ? handleSuggestMeal : undefined}
                       yesterdayMeal={yesterdayMeals?.[type]}
                       onRepeatYesterday={handleRepeatYesterday}
                       onCustomizeYesterday={handleCustomizeYesterday}
@@ -433,11 +414,11 @@ export default function DashboardScreen() {
                   <SmartCoachCard
                     userName={profile?.full_name}
                     consumedCalories={data?.consumed.calories || 0}
-                    goalCalories={adjustedGoals.calories}
-                    remainingCalories={adjustedGoals.calories - (data?.consumed.calories || 0)}
+                    goalCalories={data.target.calories}
+                    remainingCalories={data.balance.calories}
                     consumedProtein={data?.consumed.protein || 0}
-                    goalProtein={adjustedGoals.proteinG}
-                    remainingProtein={adjustedGoals.proteinG - (data?.consumed.protein || 0)}
+                    goalProtein={data.target.protein}
+                    remainingProtein={data.balance.protein}
                     waterMl={totalMl}
                     targetWaterMl={targetMl}
                     mealCount={data?.meals.length || 0}
@@ -470,31 +451,44 @@ export default function DashboardScreen() {
               </View>
             </View>
 
-            <View style={styles.bottomSpacer} />
           </>
         )}
       </ScrollView>
 
+      <AiConsentModal
+        visible={pendingAI !== null}
+        isUpdating={isUpdating}
+        onCancel={() => setPendingAI(null)}
+        onViewPrivacy={() => { setPendingAI(null); router.push("/legal"); }}
+        onAccept={async () => {
+          try {
+            await setConsent(true);
+            const action = pendingAI;
+            setPendingAI(null);
+            if (action) openAI(action);
+          } catch {
+            showAlert("Permiso de IA", "No pudimos guardar tu decisión. Vuelve a intentarlo.");
+          }
+        }}
+      />
       <Suspense fallback={null}>
         {/* Modal de Texto / Voz */}
-        {(showTextVoiceModal || showTextVoice) && (
+        {(showTextVoiceModal) && (
           <TextVoiceModal
-            visible={showTextVoiceModal || showTextVoice}
+            visible={showTextVoiceModal}
             mealType={activeMealType}
             onClose={() => {
               setShowTextVoiceModal(false);
-              closeTextVoice();
             }}
           />
         )}
 
         {/* Modal de Comidas Frecuentes */}
-        {(showFavoritesModal || showFavorites) && (
+        {(showFavoritesModal) && (
           <FavoritesModal
-            visible={showFavoritesModal || showFavorites}
+            visible={showFavoritesModal}
             onClose={() => {
               setShowFavoritesModal(false);
-              closeFavorites();
             }}
           />
         )}
@@ -503,6 +497,7 @@ export default function DashboardScreen() {
         {showActivityModal && (
           <ActivityModal
             visible={showActivityModal}
+            dateLabel={isToday ? "Hoy" : formattedDate}
             currentBurned={burnedCalories}
             currentSteps={steps}
             onClose={() => setShowActivityModal(false)}
@@ -575,7 +570,7 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: colors.background,
   },
-  content: { ...layout.page, maxWidth: 820, alignSelf: "center" },
+  content: { ...layout.page, paddingHorizontal: 16, maxWidth: 920, alignSelf: "center" },
   summaryLayout: { gap: 0 },
   summaryWide: { flexDirection: "row", gap: 24, alignItems: "flex-start" },
   summaryMain: { flex: 1, minWidth: 0, width: "100%" },
@@ -583,7 +578,7 @@ const styles = StyleSheet.create({
   summarySideWide: { width: 300 },
   mealGrid: { flexDirection: "row", flexWrap: "wrap", gap: 12 },
   mealGridItem: { width: "100%", minWidth: 0 },
-  mealGridItemWide: { width: "48%" },
+  mealGridItemWide: { width: "48%", flexGrow: 1 },
   mealsHeading: {
     flexDirection: "row",
     flexWrap: "wrap",
@@ -591,7 +586,7 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     gap: 10,
     marginTop: 4,
-    marginBottom: 18,
+    marginBottom: 12,
   },
   mealsDescription: { color: colors.textSecondary, fontSize: 12, marginTop: 4 },
   mealsHeadingActions: {
@@ -613,18 +608,6 @@ const styles = StyleSheet.create({
     fontSize: 12.5,
     fontWeight: "800",
   },
-  progressLink: {
-    minHeight: 40,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    paddingHorizontal: 11,
-    borderRadius: 13,
-    backgroundColor: colors.surfaceMuted,
-    borderWidth: 1,
-    borderColor: colors.cardBorder,
-  },
-  progressLinkText: { color: colors.primary, fontSize: 12, fontWeight: "700" },
   loaderContainer: {
     paddingVertical: 60,
     alignItems: "center",
@@ -640,7 +623,5 @@ const styles = StyleSheet.create({
     color: colors.text,
     letterSpacing: -0.5,
   },
-  bottomSpacer: {
-    height: 40,
-  },
+
 });

@@ -1,3 +1,4 @@
+import { chileHour } from "@/utils/dates";
 import * as SecureStore from "expo-secure-store";
 import * as Notifications from "expo-notifications";
 import { Platform } from "react-native";
@@ -451,7 +452,7 @@ export function evaluateAdaptiveRisks(params: {
   waterTargetMl: number;
   currentHour?: number;
 }): AdaptiveRiskState {
-  const hour = params.currentHour ?? new Date().getHours();
+  const hour = params.currentHour ?? chileHour();
   // Racha en riesgo: si tiene racha activa (> 0) y aún no ha registrado comida hoy
   const streakAtRisk = !params.hasLoggedToday && params.currentStreak > 0;
 
@@ -490,7 +491,7 @@ export async function syncAdaptiveNotifications(params: {
   currentHour?: number;
 }): Promise<AdaptiveRiskState> {
   const risks = evaluateAdaptiveRisks(params);
-  const hour = params.currentHour ?? new Date().getHours();
+  const hour = params.currentHour ?? chileHour();
 
   if (Platform.OS === "web") {
     // En Web, si la racha está en riesgo al final de la tarde y hay permiso, emitir aviso una sola vez por día

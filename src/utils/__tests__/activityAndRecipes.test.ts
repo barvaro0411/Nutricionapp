@@ -1,24 +1,17 @@
-describe("Activity and Energy Calculation", () => {
-  test("calculates effective remaining calories with burned activity", () => {
-    const goal = 2000;
-    const consumed = 1200;
-    const burnedCalories = 350;
+import { remainingNutrition, splitRemaining, sumNutrition } from "../nutritionMath";
 
-    // Remaining = Goal + Burned - Consumed
-    const effectiveRemaining = goal + burnedCalories - consumed;
-    expect(effectiveRemaining).toBe(1150);
+const target = { calories: 2000, protein: 140, carbs: 220, fat: 65 };
 
-    const totalBudget = goal + burnedCalories;
-    const progressPct = Math.round((consumed / totalBudget) * 100);
-    expect(progressPct).toBe(51);
-  });
+test("el saldo se calcula con las comidas registradas sin sumar de nuevo la actividad", () => {
+  const meals = [{ calories: 1200, protein: 90.5, carbs: 122, fat: 70 }];
+  const balance = remainingNutrition(target, sumNutrition(meals));
+  expect(balance).toEqual({ calories: 800, protein: 49.5, carbs: 98, fat: -5 });
+  expect(splitRemaining(balance, 3)).toEqual({ calories: 267, protein: 16.5 });
+  expect(splitRemaining({ ...balance, protein: -5 }, 1).protein).toBe(0);
+  expect(() => splitRemaining(balance, 0)).toThrow();
+});
 
-  test("handles zero burned calories gracefully", () => {
-    const goal = 2000;
-    const consumed = 1800;
-    const burnedCalories = 0;
-
-    const effectiveRemaining = Math.max(0, goal + burnedCalories - consumed);
-    expect(effectiveRemaining).toBe(200);
-  });
+test("no redondea la suma después de cada registro", () => {
+  const small = { calories: 1.04, protein: 0.04, carbs: 0, fat: 0 };
+  expect(sumNutrition([small, small, small]).protein).toBe(0.12);
 });

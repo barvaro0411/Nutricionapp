@@ -1,3 +1,5 @@
+import { withStandardGoals } from "@/utils/planGoals";
+import { atwaterCalories as atwaterCaloriesFor } from "@/utils/nutritionMath";
 import React, { useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
@@ -78,7 +80,8 @@ export function CustomGoalsModal({
     const p = Math.max(0, parseDecimal(protein) || 0);
     const c = Math.max(0, parseDecimal(carbs) || 0);
     const f = Math.max(0, parseDecimal(fat) || 0);
-    return Math.round(p * 4 + c * 4 + f * 9);
+    if (p > 400 || c > 1600 || f > 300) return 0;
+    return atwaterCaloriesFor({ protein: Math.round(p), carbs: Math.round(c), fat: Math.round(f) });
   }, [protein, carbs, fat]);
 
   const handleApplyAuto = () => {
@@ -109,19 +112,7 @@ export function CustomGoalsModal({
     try {
       if (personalPlan && syncMasterPlan) {
         await savePersonalPlanMutation.mutateAsync({
-          plan: {
-            ...personalPlan,
-            dailyGoals: {
-              ...personalPlan.dailyGoals,
-              standard: {
-                ...personalPlan.dailyGoals.standard,
-                calories: parsed.data.calories,
-                proteinG: parsed.data.proteinG,
-                carbsG: parsed.data.carbsG,
-                fatG: parsed.data.fatG,
-              },
-            },
-          },
+          plan: withStandardGoals(personalPlan, parsed.data),
           syncGoals: true,
         });
       } else {
@@ -146,7 +137,7 @@ export function CustomGoalsModal({
       showToast({
         type: "success",
         title: "Metas actualizadas",
-        message: todayPlanTarget.isMatchDay
+        message: syncMasterPlan && todayPlanTarget.isMatchDay
           ? `Días estándar: ${parsed.data.calories} kcal. Hoy sigue activo tu día de carga (${todayPlanTarget.calories} kcal).`
           : `${parsed.data.calories} kcal · ${parsed.data.proteinG}g P · ${parsed.data.carbsG}g C · ${parsed.data.fatG}g G`,
       });
@@ -170,7 +161,7 @@ export function CustomGoalsModal({
           <View style={styles.header}>
             <View>
               <Text style={styles.overline}>PAUTA PERSONALIZADA</Text>
-              <Text style={styles.title}>Ajustar metas diarias</Text>
+              <Text style={styles.title}>Metas estándar</Text>
             </View>
             <TouchableOpacity
               style={styles.closeBtn}
@@ -252,6 +243,9 @@ export function CustomGoalsModal({
               Tus gramos suman <Text style={{ fontWeight: "800" }}>{atwaterCalories} kcal</Text>
             </Text>
             <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityLabel="Usar calorías de los macros"
+              disabled={atwaterCalories < 1200 || atwaterCalories > 8000}
               onPress={() => setCalories(String(atwaterCalories))}
               style={styles.syncCalPill}
             >
@@ -263,7 +257,7 @@ export function CustomGoalsModal({
             <View style={styles.matchDayNotice}>
               <Info size={15} color={colors.warning} />
               <Text style={styles.matchDayNoticeText}>
-                Hoy es día de carga en tu Plan Maestro ({todayPlanTarget.calories} kcal). Estas metas aplicarán a tus días estándar; para cambiar el día de carga edítalo desde Plan Maestro.
+                Hoy es día de carga en tu Plan Maestro ({todayPlanTarget.calories} kcal). Aquí editas los días estándar. Si desactivas la sincronización y las metas difieren, el diario dejará de aplicar los días de carga.
               </Text>
             </View>
           )}

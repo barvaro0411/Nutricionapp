@@ -10,7 +10,6 @@ import {
   syncOfflineQueueNow,
   refreshPendingSyncCount,
 } from "@/services/offlineService";
-import { updateAccessTokens } from "@/services/offlineQueueStore";
 import { useAuthStore } from "@/stores/useAuthStore";
 import { colors } from "@/constants/colors";
 
@@ -20,71 +19,54 @@ export function OfflineBanner() {
   const queryClient = useQueryClient();
   const [syncNotice, setSyncNotice] = useState<string | null>(null);
 
+  const refresh = React.useCallback((count: number) => {
+    if (count < 1) return;
+    setSyncNotice(`${count} ${count === 1 ? "registro sincronizado" : "registros sincronizados"}`);
+    void invalidateMealQueries(queryClient);
+    void queryClient.invalidateQueries({ queryKey: ["waterLogs"] });
+  }, [queryClient]);
+
+  const synchronize = React.useCallback(async () => {
+    if (!session) return;
+    const result = await syncOfflineQueueNow(session);
+    if (useAuthStore.getState().user?.id === session.user.id) refresh(result.syncedCount);
+  }, [refresh, session]);
+
   useEffect(() => {
-    // Inicializar contador de pendientes
-    void refreshPendingSyncCount();
-
-    // Actualizar tokens si hay sesión activa
-    if (session?.access_token) {
-      void updateAccessTokens(session.access_token);
-    }
-  }, [session?.access_token]);
+    if (!syncNotice) return;
+    const timer = setTimeout(() => setSyncNotice(null), 4000);
+    return () => clearTimeout(timer);
+  }, [syncNotice]);
 
   useEffect(() => {
-    // Escuchar avisos de Background Sync desde el Service Worker
-    const unsubscribeSW = listenToServiceWorkerSync((count) => {
-      setSyncNotice(`✓ ${count} registro${count > 1 ? "s" : ""} sincronizado${count > 1 ? "s" : ""} en segundo plano`);
-      void invalidateMealQueries(queryClient);
-      void queryClient.invalidateQueries({ queryKey: ["waterLogs"] });
-      void queryClient.invalidateQueries({ queryKey: ["dashboard"] });
-      setTimeout(() => setSyncNotice(null), 4000);
-    });
-
+    setSyncNotice(null);
+    useOfflineStore.getState().resetPendingSync(session?.user.id);
+    if (!session) return;
+    const unsubscribe = listenToServiceWorkerSync(session, refresh);
+    const online = () => { setIsOffline(false); void synchronize(); };
+    const offline = () => { setIsOffline(true); void refreshPendingSyncCount(session); };
     if (Platform.OS === "web" && typeof window !== "undefined") {
-      const handleOnline = () => {
-        setIsOffline(false);
-        // Sincronizar cola al recuperar internet
-        void syncOfflineQueueNow().then((res) => {
-          if (res.syncedCount > 0) {
-            setSyncNotice(`✓ ${res.syncedCount} registro${res.syncedCount > 1 ? "s" : ""} sincronizado${res.syncedCount > 1 ? "s" : ""}`);
-            void invalidateMealQueries(queryClient);
-            void queryClient.invalidateQueries({ queryKey: ["waterLogs"] });
-            setTimeout(() => setSyncNotice(null), 4000);
-          }
-        });
-      };
-
-      const handleOffline = () => setIsOffline(true);
-
-      window.addEventListener("online", handleOnline);
-      window.addEventListener("offline", handleOffline);
-
-      if (typeof navigator !== "undefined" && navigator.onLine !== undefined) {
-        setIsOffline(!navigator.onLine);
-      }
-
+      window.addEventListener("online", online);
+      window.addEventListener("offline", offline);
+      if (navigator.onLine === false) offline();
+      else online();
       return () => {
-        unsubscribeSW();
-        window.removeEventListener("online", handleOnline);
-        window.removeEventListener("offline", handleOffline);
+        unsubscribe();
+        window.removeEventListener("online", online);
+        window.removeEventListener("offline", offline);
       };
     }
-
+    let mounted = true;
     const check = async () => {
-      const online = await checkConnectivity();
-      setIsOffline(!online);
-      if (online) {
-        void syncOfflineQueueNow();
-      }
+      const connected = await checkConnectivity();
+      if (!mounted) return;
+      if (connected) online();
+      else offline();
     };
-
     void check();
     const interval = setInterval(check, 15000);
-    return () => {
-      unsubscribeSW();
-      clearInterval(interval);
-    };
-  }, [setIsOffline, queryClient]);
+    return () => { mounted = false; unsubscribe(); clearInterval(interval); };
+  }, [session, refresh, synchronize, setIsOffline]);
 
   // Aviso de sincronización completada en segundo plano
   if (syncNotice) {
@@ -108,20 +90,20 @@ export function OfflineBanner() {
       )}
       <View style={styles.textContainer}>
         <Text style={styles.title}>
-          {isOffline ? "Modo Sin Conexión" : "Sincronizando registros"}
+          {isOffline ? "Modo Sin Conexión" : "Registros pendientes"}
         </Text>
         <Text style={styles.subtitle}>
           {isOffline
             ? pendingSyncCount > 0
               ? `${pendingSyncCount} registro${pendingSyncCount > 1 ? "s" : ""} guardado${pendingSyncCount > 1 ? "s" : ""} localmente. Se sincronizarán al volver la conexión.`
-              : "Tus registros se guardarán localmente y se sincronizarán al volver internet."
-            : `Sincronizando ${pendingSyncCount} registro${pendingSyncCount > 1 ? "s" : ""} en segundo plano...`}
+              : "Las comidas y el agua pendientes se sincronizan al volver a conectarte."
+            : `${pendingSyncCount} sin confirmar. Reintenta con tu sesión activa.`}
         </Text>
       </View>
       {!isOffline && pendingSyncCount > 0 && (
         <TouchableOpacity
           style={styles.retryBtn}
-          onPress={() => void syncOfflineQueueNow()}
+          onPress={() => void synchronize()}
           accessibilityRole="button"
           accessibilityLabel="Sincronizar ahora"
         >

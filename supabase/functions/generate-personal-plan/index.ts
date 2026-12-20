@@ -1,8 +1,10 @@
+import { GoalsSchema, OnboardingProfileSchema } from "../../../src/types/profile.ts";
+import { automaticGoalWarning } from "../../../src/utils/goalEligibility.ts";
 import { ApiError, authenticate, errorResponse, json, methodResponse, readBody, reserveAiRequest } from "../_shared/http.ts";
 import { parseModelJson } from "../_shared/gemini.ts";
 import { generateText, optionalGeminiKey } from "../_shared/aiRouting.ts";
 import { extractDietaryPreferences, formatCompactDietaryNote } from "../_shared/dietaryPreferences.ts";
-import { clampPlanInteger, formatWeekdaysLabel, normalizeWeekdays } from "../../../src/utils/personalPlan.ts";
+import { clampPlanInteger, formatWeekdaysLabel, normalizeWeekdays, loadDayTargets, resizeMeals, standardDaysLabel, type PlanMacroTargets } from "../../../src/utils/personalPlan.ts";
 import { GENERATE_PERSONAL_PLAN_SYSTEM_PROMPT } from "./prompts/planPrompt.ts";
 import { AIPersonalPlanOutputSchema, GeneratePersonalPlanRequestSchema, type GeneratePersonalPlanRequest } from "./types.ts";
 
@@ -17,37 +19,25 @@ interface ProfileRow {
   objective?: string | null;
 }
 
-interface GoalRow {
-  calories?: number | null;
-  protein_g?: number | null;
-  carbs_g?: number | null;
-  fat_g?: number | null;
-}
-
 function buildPlanUserPrompt(
   input: GeneratePersonalPlanRequest,
-  profile: ProfileRow | null,
-  goal: GoalRow | null,
+  profile: ProfileRow,
+  currentGoals: PlanMacroTargets,
+  loadGoals: PlanMacroTargets,
   dietaryNote: string | undefined,
 ): string {
   const payload = {
     profile: {
-      age: profile?.age ?? 28,
-      gender: profile?.gender ?? "other",
-      heightCm: profile?.height_cm ?? 170,
-      currentWeightKg: profile?.current_weight_kg ?? 70,
-      targetWeightKg: input.targetWeightKg ?? profile?.target_weight_kg ?? profile?.current_weight_kg ?? 70,
-      activityLevel: profile?.activity_level ?? "moderate",
-      objective: profile?.objective ?? "maintain",
+      age: profile.age,
+      gender: profile.gender,
+      heightCm: profile.height_cm,
+      currentWeightKg: profile.current_weight_kg,
+      targetWeightKg: input.targetWeightKg ?? profile.target_weight_kg ?? profile.current_weight_kg,
+      activityLevel: profile.activity_level,
+      objective: profile.objective,
     },
-    currentGoals: goal
-      ? {
-          calories: goal.calories,
-          proteinG: goal.protein_g,
-          carbsG: goal.carbs_g,
-          fatG: goal.fat_g,
-        }
-      : null,
+    currentGoals,
+    loadGoals,
     preferences: {
       matchDayWeekdays: input.matchDayWeekdays,
       matchDaysLabel: formatWeekdaysLabel(input.matchDayWeekdays),
@@ -78,7 +68,6 @@ export async function handleRequest(req: Request) {
     const enforcedWeekdays = normalizeWeekdays(input.matchDayWeekdays);
 
     const geminiKey = await optionalGeminiKey(client);
-    await reserveAiRequest(client, user.id);
 
     const [profileRes, goalRes] = await Promise.all([
       client
@@ -95,7 +84,23 @@ export async function handleRequest(req: Request) {
     ]);
 
     const profile = (profileRes.data ?? null) as ProfileRow | null;
-    const goal = (goalRes.data ?? null) as GoalRow | null;
+    const goal = goalRes.data;
+    if (profileRes.error || goalRes.error) throw new ApiError(503, "PROFILE_ERROR", "No pudimos cargar tus datos.");
+    const inputs = OnboardingProfileSchema.omit({ fullName: true }).safeParse({
+      age: profile?.age, heightCm: profile?.height_cm, weightKg: profile?.current_weight_kg,
+      gender: profile?.gender, activityLevel: profile?.activity_level, objective: profile?.objective,
+    });
+    const active = GoalsSchema.safeParse({
+      calories: goal?.calories, proteinG: goal?.protein_g, carbsG: goal?.carbs_g, fatG: goal?.fat_g,
+    });
+    if (!profile || !inputs.success || !active.success) {
+      throw new ApiError(400, "PROFILE_REQUIRED", "Completa tu perfil y tus metas antes de generar un plan.");
+    }
+    const standard = active.data;
+    const matchDay = loadDayTargets(standard, enforcedWeekdays.length > 0);
+    const warning = automaticGoalWarning(inputs.data);
+    if (warning) throw new ApiError(400, "AUTOMATIC_PLAN_UNAVAILABLE", warning);
+    await reserveAiRequest(client, user.id);
     const dietaryNote = formatCompactDietaryNote(extractDietaryPreferences(profile));
 
     const validate = (raw: string) => {
@@ -113,7 +118,7 @@ export async function handleRequest(req: Request) {
       validate,
       messages: [
         { role: "system", content: GENERATE_PERSONAL_PLAN_SYSTEM_PROMPT },
-        { role: "user", content: buildPlanUserPrompt(input, profile, goal, dietaryNote) },
+        { role: "user", content: buildPlanUserPrompt(input, profile, standard, matchDay, dietaryNote) },
       ],
     });
 
@@ -123,11 +128,15 @@ export async function handleRequest(req: Request) {
     }
 
     const aiPlan = parsedPlan.data;
-    const heightCm = Number(profile?.height_cm || aiPlan.user.heightCm || 170);
-    const currentWeightKg = Number(profile?.current_weight_kg || aiPlan.user.currentWeightKg || 70);
-    const targetWeightKg = Number(
-      input.targetWeightKg ?? profile?.target_weight_kg ?? aiPlan.user.targetWeightKg ?? currentWeightKg,
-    );
+    const { heightCm, weightKg: currentWeightKg } = inputs.data;
+    const targetWeightKg = input.targetWeightKg ?? profile.target_weight_kg ?? currentWeightKg;
+    const waterMl = clampPlanInteger(aiPlan.dailyGoals.waterMl, 1200, 6000);
+    const ranges = (goals: PlanMacroTargets) => ({
+      ...goals,
+      caloriesRange: goals.calories + " kcal",
+      carbsRange: goals.carbsG + " g",
+      fatRange: goals.fatG + " g",
+    });
 
     const sanitizedPlan = {
       user: {
@@ -141,35 +150,24 @@ export async function handleRequest(req: Request) {
       },
       dailyGoals: {
         standard: {
-          days: aiPlan.dailyGoals.standard.days,
-          calories: clampPlanInteger(aiPlan.dailyGoals.standard.calories, 800, 8000),
-          caloriesRange: aiPlan.dailyGoals.standard.caloriesRange,
-          proteinG: clampPlanInteger(aiPlan.dailyGoals.standard.proteinG, 10, 400),
-          proteinRange: aiPlan.dailyGoals.standard.proteinRange,
-          carbsG: clampPlanInteger(aiPlan.dailyGoals.standard.carbsG, 10, 1600),
-          carbsRange: aiPlan.dailyGoals.standard.carbsRange,
-          fatG: clampPlanInteger(aiPlan.dailyGoals.standard.fatG, 5, 300),
-          fatRange: aiPlan.dailyGoals.standard.fatRange,
+          ...ranges(standard),
+          days: standardDaysLabel(enforcedWeekdays),
+          proteinRange: standard.proteinG + " g",
         },
         matchDay: {
-          days: enforcedWeekdays.length > 0 ? formatWeekdaysLabel(enforcedWeekdays) : "Sin días especiales",
+          ...ranges(matchDay),
+          days: formatWeekdaysLabel(enforcedWeekdays),
           weekdays: enforcedWeekdays,
-          calories: clampPlanInteger(aiPlan.dailyGoals.matchDay.calories, 800, 8000),
-          caloriesRange: aiPlan.dailyGoals.matchDay.caloriesRange,
-          proteinG: clampPlanInteger(aiPlan.dailyGoals.matchDay.proteinG, 10, 400),
-          carbsG: clampPlanInteger(aiPlan.dailyGoals.matchDay.carbsG, 10, 1600),
-          carbsRange: aiPlan.dailyGoals.matchDay.carbsRange,
-          fatG: clampPlanInteger(aiPlan.dailyGoals.matchDay.fatG, 5, 300),
-          fatRange: aiPlan.dailyGoals.matchDay.fatRange,
           focus: aiPlan.dailyGoals.matchDay.focus,
         },
-        waterMl: clampPlanInteger(aiPlan.dailyGoals.waterMl, 1200, 6000),
-        waterRangeL: aiPlan.dailyGoals.waterRangeL,
+        waterMl,
+        waterRangeL: String(waterMl / 1000).replace(".", ",") + " L",
       },
-      mealSchedule: aiPlan.mealSchedule,
+      mealSchedule: resizeMeals(aiPlan.mealSchedule, standard),
       weeklyRoutine: aiPlan.weeklyRoutine,
       supplements: input.includeSupplements ? aiPlan.supplements : [],
-      dailyChecklist: aiPlan.dailyChecklist,
+      dailyChecklist: input.includeSupplements ? aiPlan.dailyChecklist :
+        aiPlan.dailyChecklist.filter(item => !/suplement|creatina|whey|multivitam|prote[ií]na en polvo/i.test(item)),
     };
 
     return json(

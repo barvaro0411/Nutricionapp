@@ -1,7 +1,8 @@
+import { atwaterCalories, sumNutrition } from "@/utils/nutritionMath";
 import { create } from "zustand";
 import { randomUUID } from "expo-crypto";
 import { DetectedFoodItem, DetectedFoodItemInput, FoodUnit, MealTotals, MealType } from "@/types/meal";
-import { resolveItemUnit, isLiquidFood } from "@/utils/liquidUnits";
+import { resolveItemUnit } from "@/utils/liquidUnits";
 import { DrinkVariantData } from "@/utils/drinkVariants";
 
 export interface FavoriteComboInput {
@@ -65,6 +66,26 @@ interface MealReviewState {
   reset: () => void;
 }
 
+function withRatios(item: DetectedFoodItemInput): DetectedFoodItem {
+  const amount = item.grams > 0 ? item.grams : 100;
+  return {
+    ...item,
+    id: item.id || randomUUID(),
+    unit: item.unit || resolveItemUnit(item),
+    confidence: item.confidence ?? 0.8,
+    ratioCalories: item.ratioCalories ?? item.calories / amount,
+    ratioProtein: item.ratioProtein ?? item.protein / amount,
+    ratioCarbs: item.ratioCarbs ?? item.carbs / amount,
+    ratioFat: item.ratioFat ?? item.fat / amount,
+  };
+}
+
+function comboItems(combo: FavoriteComboInput) {
+  return combo.items.map(({ food_name, ...item }) =>
+    withRatios({ ...item, food: food_name, confidence: 1 })
+  );
+}
+
 export const useMealReviewStore = create<MealReviewState>((set, get) => ({
   imagePath: null,
   localImageUri: null,
@@ -76,88 +97,30 @@ export const useMealReviewStore = create<MealReviewState>((set, get) => ({
   setLoggedAt: (loggedAt) => set({ loggedAt }),
 
   initializeReview: ({ imagePath, localImageUri, mealType, items }) => {
-    // Calculamos los ratios por gramo para cada ítem detectado
-    const enrichedItems: DetectedFoodItem[] = items.map((item, idx) => {
-      const g = item.grams > 0 ? item.grams : 100;
-      const effectiveUnit: FoodUnit = item.unit || resolveItemUnit(item);
-      return {
-        ...item,
-        unit: effectiveUnit,
-        confidence: item.confidence ?? 0.8,
-        id: item.id || `item_${idx}_${Date.now()}`,
-        ratioCalories: item.calories / g,
-        ratioProtein: item.protein / g,
-        ratioCarbs: item.carbs / g,
-        ratioFat: item.fat / g,
-      };
-    });
-
     set({
       imagePath,
       localImageUri,
       mealType,
-      items: enrichedItems,
+      items: items.map(withRatios),
       userNotes: "",
       clientRequestId: randomUUID(),
     });
   },
 
   loadFavoriteCombo: (combo, targetMealType) => {
-    const enrichedItems: DetectedFoodItem[] = combo.items.map((item, idx) => {
-      const g = item.grams > 0 ? item.grams : 100;
-      const effectiveUnit: FoodUnit = item.unit || (isLiquidFood(item.food_name) ? "ml" : "g");
-      return {
-        id: `combo_item_${idx}_${Date.now()}`,
-        food: item.food_name,
-        grams: item.grams,
-        unit: effectiveUnit,
-        calories: item.calories,
-        protein: item.protein,
-        carbs: item.carbs,
-        fat: item.fat,
-        confidence: 1.0,
-        nutrition_reference: item.nutrition_reference,
-        ratioCalories: item.calories / g,
-        ratioProtein: item.protein / g,
-        ratioCarbs: item.carbs / g,
-        ratioFat: item.fat / g,
-      };
-    });
-
     set({
       imagePath: null,
       localImageUri: null,
       mealType: targetMealType || combo.meal_type || "almuerzo",
-      items: enrichedItems,
+      items: comboItems(combo),
       userNotes: `Plantilla / Combo: ${combo.title}`,
       clientRequestId: randomUUID(),
     });
   },
 
   addComboItems: (combo) => {
-    const enrichedItems: DetectedFoodItem[] = combo.items.map((item, idx) => {
-      const g = item.grams > 0 ? item.grams : 100;
-      const effectiveUnit: FoodUnit = item.unit || (isLiquidFood(item.food_name) ? "ml" : "g");
-      return {
-        id: `combo_item_${idx}_${Date.now()}`,
-        food: item.food_name,
-        grams: item.grams,
-        unit: effectiveUnit,
-        calories: item.calories,
-        protein: item.protein,
-        carbs: item.carbs,
-        fat: item.fat,
-        confidence: 1.0,
-        nutrition_reference: item.nutrition_reference,
-        ratioCalories: item.calories / g,
-        ratioProtein: item.protein / g,
-        ratioCarbs: item.carbs / g,
-        ratioFat: item.fat / g,
-      };
-    });
-
     set((state) => ({
-      items: [...state.items, ...enrichedItems],
+      items: [...state.items, ...comboItems(combo)],
       userNotes: state.userNotes ? `${state.userNotes} + ${combo.title}` : `Combo: ${combo.title}`,
     }));
   },
@@ -201,12 +164,10 @@ export const useMealReviewStore = create<MealReviewState>((set, get) => ({
       if (!state.items[index]) return state;
       const updated = [...state.items];
       const item = updated[index];
-      const clamped = Math.min(item.grams, 5000);
       updated[index] = {
         ...item,
         unit: newUnit,
         nutrition_reference: undefined,
-        grams: clamped,
       };
       return { items: updated };
     });
@@ -280,18 +241,7 @@ export const useMealReviewStore = create<MealReviewState>((set, get) => ({
   },
 
   addItem: (newItem) => {
-    const g = newItem.grams > 0 ? newItem.grams : 100;
-    const effectiveUnit: FoodUnit = newItem.unit || resolveItemUnit(newItem);
-    const enriched: DetectedFoodItem = {
-      ...newItem,
-      unit: effectiveUnit,
-      confidence: newItem.confidence ?? 0.8,
-      id: newItem.id || `custom_${Date.now()}`,
-      ratioCalories: newItem.calories / g,
-      ratioProtein: newItem.protein / g,
-      ratioCarbs: newItem.carbs / g,
-      ratioFat: newItem.fat / g,
-    };
+    const enriched = withRatios(newItem);
     set((state) => ({ items: [...state.items, enriched] }));
   },
 
@@ -299,11 +249,8 @@ export const useMealReviewStore = create<MealReviewState>((set, get) => ({
     set((state) => {
       const current = state.items[index];
       if (!current) return state;
-      const amount = replacement.grams > 0 ? replacement.grams : 100;
       const items = [...state.items];
-      items[index] = { ...replacement, id: current.id, unit: replacement.unit || "g", confidence: replacement.confidence ?? 1,
-        ratioCalories: replacement.calories / amount, ratioProtein: replacement.protein / amount,
-        ratioCarbs: replacement.carbs / amount, ratioFat: replacement.fat / amount };
+      items[index] = withRatios({ ...replacement, id: current.id, confidence: replacement.confidence ?? 1 });
       return { items };
     });
   },
@@ -312,8 +259,7 @@ export const useMealReviewStore = create<MealReviewState>((set, get) => ({
     set((state) => {
       const current = state.items[index];
       if (!current) return state;
-      const expectedCalories =
-        Math.round((4 * current.protein + 4 * current.carbs + 9 * current.fat) * 10) / 10;
+      const expectedCalories = atwaterCalories(current);
       if (expectedCalories <= 0) return state;
       const amount = current.grams > 0 ? current.grams : 100;
       const items = [...state.items];
@@ -326,18 +272,7 @@ export const useMealReviewStore = create<MealReviewState>((set, get) => ({
     });
   },
 
-  getTotals: () => {
-    const items = get().items;
-    return items.reduce(
-      (acc, item) => ({
-        calories: Math.round((acc.calories + item.calories) * 10) / 10,
-        protein: Math.round((acc.protein + item.protein) * 10) / 10,
-        carbs: Math.round((acc.carbs + item.carbs) * 10) / 10,
-        fat: Math.round((acc.fat + item.fat) * 10) / 10,
-      }),
-      { calories: 0, protein: 0, carbs: 0, fat: 0 }
-    );
-  },
+  getTotals: () => sumNutrition(get().items),
 
   reset: () =>
     set({

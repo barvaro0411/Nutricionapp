@@ -282,3 +282,29 @@ export function clampPlanInteger(value: number, min: number, max: number): numbe
   if (!Number.isFinite(value)) return min;
   return Math.min(max, Math.max(min, Math.round(value)));
 }
+
+// La carga se activa únicamente en las fechas que el usuario elige.
+export function loadDayTargets(base: PlanMacroTargets, enabled: boolean): PlanMacroTargets {
+  const extra = enabled ? Math.max(0, Math.min(250, 8000 - base.calories, 4 * (1600 - base.carbsG))) : 0;
+  return { ...base, calories: base.calories + extra, carbsG: base.carbsG + Math.round(extra / 4) };
+}
+
+export function standardDaysLabel(weekdays: number[]) {
+  const standard = WEEKDAY_OPTIONS.filter(day => !weekdays.includes(day.value));
+  if (standard.length === 7) return "Todos los días";
+  return standard.map(day => day.name).join(", ") || "Días estándar";
+}
+
+// Preserve meal times and the energy split, rounding the cumulative share so
+// the individual targets still sum to the proposed daily totals.
+export function resizeMeals<T extends { energyKcal: number; proteinG: string }>(meals: T[], goals: PlanMacroTargets) {
+  const total = meals.reduce((sum, meal) => sum + meal.energyKcal, 0);
+  const uniform = total === 0 || meals.some(meal => goals.calories * meal.energyKcal / total > 4000);
+  let share = 0;
+  return meals.map((meal, index) => {
+    const before = share;
+    share = uniform ? (index + 1) / meals.length : share + meal.energyKcal / total;
+    const amount = (target: number) => Math.round(target * share) - Math.round(target * before);
+    return { ...meal, energyKcal: amount(goals.calories), proteinG: amount(goals.proteinG) + " g" };
+  });
+}

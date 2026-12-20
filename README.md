@@ -2,6 +2,9 @@
 
 Aplicación moderna de seguimiento nutricional con Inteligencia Artificial, adaptada para hábitos y alimentos chilenos. Funciona como **PWA (Progressive Web App)** en web/móvil y en **iOS / Android** mediante Expo y React Native.
 
+Consulta la [revisión del diario, los cálculos y el planificador](docs/revision-diario-2026-12-19.md)
+para conocer los criterios de cálculo, los cambios de comportamiento y las pruebas de esta versión.
+
 La integración opcional con USDA FoodData Central complementa los alimentos identificados
 por Gemini o Groq con referencias nutricionales revisadas. Configuración y alcance:
 [Gemini y USDA](docs/usda-integration.md).

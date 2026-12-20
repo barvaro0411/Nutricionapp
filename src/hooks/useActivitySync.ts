@@ -38,6 +38,8 @@ export function useActivitySync(selectedDate: Date = new Date()) {
     burnedCalories: activityQuery.data?.activeCaloriesBurned || 0,
     steps: activityQuery.data?.steps || 0,
     isLoading: activityQuery.isLoading,
+    error: activityQuery.error,
+    refetch: activityQuery.refetch,
     logActivity: logActivityMutation.mutateAsync,
     isLogging: logActivityMutation.isPending,
   };

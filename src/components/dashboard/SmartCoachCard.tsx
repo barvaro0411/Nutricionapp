@@ -1,3 +1,4 @@
+import { chileHour } from "@/utils/dates";
 import React, { useMemo, useState } from "react";
 import { View, Text, StyleSheet, TouchableOpacity } from "react-native";
 import { Sparkles, ArrowRight, Bot, Volume2, Square, CheckCircle2, Lightbulb } from "lucide-react-native";
@@ -83,7 +84,7 @@ export function SmartCoachCard({
     }
   };
 
-  const currentHour = new Date().getHours();
+  const currentHour = chileHour();
   const calPct = goalCalories > 0 ? (consumedCalories / goalCalories) * 100 : 0;
   const proteinPct = goalProtein > 0 ? (consumedProtein / goalProtein) * 100 : 0;
 

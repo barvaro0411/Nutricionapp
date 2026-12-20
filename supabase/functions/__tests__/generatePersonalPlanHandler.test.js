@@ -118,7 +118,7 @@ test("generates sanitized MasterPlanData respecting requested matchDayWeekdays a
       matchDay: {
         days: "Martes y Jueves",
         weekdays: [0], // AI returned wrong day; server must enforce input [2, 4]
-        calories: 9999, // Over limit; server must clamp to <= 8000
+        calories: 9999, // Una cifra de la IA no debe sustituir la meta calculada.
         caloriesRange: "2050 - 2150 kcal",
         proteinG: 130,
         carbsG: 245,
@@ -204,7 +204,13 @@ test("generates sanitized MasterPlanData respecting requested matchDayWeekdays a
   expect(body.plan.user.currentWeightKg).toBe(62);
   expect(body.plan.user.targetWeightKg).toBe(58);
   expect(body.plan.dailyGoals.matchDay.weekdays).toEqual([2, 4]);
-  expect(body.plan.dailyGoals.matchDay.calories).toBe(8000);
+  expect(body.plan.dailyGoals.standard.calories).toBe(1800);
+  expect(body.plan.dailyGoals.matchDay.calories).toBe(2050);
+  expect(body.plan.dailyGoals.matchDay.carbsG).toBe(233);
+  expect(body.plan.mealSchedule.reduce((sum, row) => sum + row.energyKcal, 0)).toBe(1800);
+  expect(body.plan.mealSchedule.reduce((sum, row) => sum + parseInt(row.proteinG), 0)).toBe(130);
+  expect(body.plan.supplements).toEqual([]);
+  expect(body.plan.dailyChecklist.join(" ")).not.toMatch(/creatina/i);
 
   const sentBody = JSON.parse(fetchMock.mock.calls[0][1].body);
   const userContent = sentBody.contents[0].parts[0].text;

@@ -22,6 +22,10 @@ export interface SaveMealParams {
   clientRequestId?: string;
 }
 
+export function isQueuedMeal(result: unknown): boolean {
+  return typeof result === "object" && result !== null && "offline" in result && result.offline === true;
+}
+
 export async function saveMealToDatabase(params: SaveMealParams) {
   const { mealType, imagePath, items, notes, loggedAt, clientRequestId } = params;
   if (!items.length || items.length > 100)
@@ -30,78 +34,34 @@ export async function saveMealToDatabase(params: SaveMealParams) {
   const validatedItems = items.map((item) => DetectedFoodItemSchema.parse(item));
   const reqId = clientRequestId || randomUUID();
 
-  // Si el navegador declara explícitamente estar desconectado, encolar en IndexedDB
-  const isWebOffline =
-    typeof navigator !== "undefined" && navigator.onLine === false;
+  const timestamp = loggedAt ?? new Date();
+  const enqueue = async () => {
+    const { data: { session } } = await supabase.auth.getSession();
+    if (!session || session.user.id !== params.userId) throw new Error("Revisa tu sesión antes de guardar.");
+    await enqueueMutation(buildMealMutation({
+      id: reqId, userId: params.userId, accessToken: session.access_token, mealType,
+      items: validatedItems, imagePath, notes, loggedAt: timestamp, clientRequestId: reqId,
+    }));
+    useOfflineStore.getState().incrementPendingSync();
+    void requestBackgroundSync();
+    return { id: reqId, offline: true as const };
+  };
 
-  if (isWebOffline) {
-    const sessionRes = await supabase.auth.getSession();
-    const token = sessionRes.data.session?.access_token;
-    if (token) {
-      const mutation = buildMealMutation({
-        id: reqId,
-        accessToken: token,
-        mealType,
-        items: validatedItems,
-        imagePath,
-        notes,
-        loggedAt,
-        clientRequestId: reqId,
-      });
-      await enqueueMutation(mutation);
-      await requestBackgroundSync();
-      useOfflineStore.getState().incrementPendingSync();
-      return { id: reqId, offline: true };
-    }
-  }
-
+  if (typeof navigator !== "undefined" && navigator.onLine === false) return enqueue();
   try {
     const { data, error } = await supabase.rpc("save_meal", {
       p_meal_type: mealType,
       p_items: validatedItems as unknown as Json,
       p_image_path: imagePath || null,
       p_notes: notes?.trim() || null,
-      p_logged_at: (loggedAt || new Date()).toISOString(),
+      p_logged_at: timestamp.toISOString(),
       p_client_request_id: reqId,
     });
-
-    if (error || !data) {
-      throw new Error(
-        `Error al guardar la comida: ${error?.message || "Sin respuesta del servidor"}`
-      );
-    }
+    if (error || !data) throw new Error(error?.message || "Sin respuesta del servidor");
     return data;
-  } catch (err: any) {
-    // Si falló por error de red / conexión, guardar en la cola offline para Background Sync
-    const isNetworkError =
-      !err?.status &&
-      (err?.message?.includes("network") ||
-        err?.message?.includes("fetch") ||
-        err?.message?.includes("Failed") ||
-        err?.message?.includes("aborted"));
-
-    if (isNetworkError) {
-      const sessionRes = await supabase.auth.getSession();
-      const token = sessionRes.data.session?.access_token;
-      if (token) {
-        const mutation = buildMealMutation({
-          id: reqId,
-          accessToken: token,
-          mealType,
-          items: validatedItems,
-          imagePath,
-          notes,
-          loggedAt,
-          clientRequestId: reqId,
-        });
-        await enqueueMutation(mutation);
-        await requestBackgroundSync();
-        useOfflineStore.getState().incrementPendingSync();
-        return { id: reqId, offline: true };
-      }
-    }
-
-    throw err;
+  } catch (error) {
+    if (error instanceof Error && /network|fetch|aborted|load failed/i.test(error.message)) return enqueue();
+    throw error;
   }
 }
 

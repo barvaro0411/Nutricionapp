@@ -1,3 +1,6 @@
+import { automaticGoalWarning } from "@/utils/goalEligibility";
+import { computeBmiSummary } from "@/utils/trendInsights";
+import { GoalsSchema, OnboardingProfileSchema } from "@/types/profile";
 import { DetailSection } from "@/components/common/DetailSection";
 import { useQuery } from "@tanstack/react-query";
 import { readMeasurements } from "@/services/compositionStorage";
@@ -244,48 +247,34 @@ export default function SettingsScreen() {
   const heightCm = profile?.height_cm ?? null;
   const targetWeight = profile?.target_weight_kg ?? stats?.targetWeightKg ?? null;
 
-  let bmi: number | null = null;
-  let bmiCategory = { label: "Por calcular", color: colors.textSecondary, bg: colors.surfaceMuted };
-  if (currentWeight && heightCm && heightCm > 0) {
-    const heightM = heightCm / 100;
-    bmi = Math.round((currentWeight / (heightM * heightM)) * 10) / 10;
-    if (bmi < 18.5) {
-      bmiCategory = { label: "Bajo peso", color: colors.warning, bg: colors.warningLight };
-    } else if (bmi < 25) {
-      bmiCategory = { label: "Rango saludable", color: colors.primaryDark, bg: colors.primaryLight };
-    } else if (bmi < 30) {
-      bmiCategory = { label: "Sobrepeso leve", color: colors.warning, bg: colors.warningLight };
-    } else {
-      bmiCategory = { label: "Obesidad", color: colors.danger, bg: colors.dangerLight };
-    }
-  }
-
-  let bmr: number | null = null;
-  let tdee: number | null = null;
-  if (currentWeight && heightCm) {
-    const age = profile?.age ?? 30;
-    const gender = profile?.gender ?? "other";
-    bmr = applied?.proposal.bmr ?? calculateBMR(currentWeight, heightCm, age, gender);
-    tdee = calculateTDEE(bmr, profile?.activity_level ?? "moderate");
-  }
+  const summary = profile?.age && profile.age >= 20 ? computeBmiSummary(currentWeight, heightCm) : null;
+  const bmi = summary?.bmi ?? null;
+  const bmiCategory = {
+    label: summary?.label ?? "Sin clasificar",
+    color: colors.primaryDark, bg: colors.primaryLight,
+  };
+  const inputs = OnboardingProfileSchema.omit({ fullName: true }).safeParse({
+    gender: profile?.gender, age: profile?.age, heightCm, weightKg: currentWeight,
+    activityLevel: profile?.activity_level, objective: profile?.objective,
+  });
+  const valid = inputs.success && !automaticGoalWarning(inputs.data) ? inputs.data : null;
+  const bmr = applied?.proposal.bmr ?? (valid ? calculateBMR(valid.weightKg, valid.heightCm, valid.age, valid.gender) : null);
+  const tdee = bmr && valid ? calculateTDEE(bmr, valid.activityLevel) : null;
+  const suggested = valid ? GoalsSchema.safeParse(calculateNutritionGoals(valid)).data : null;
 
   // Meta de agua recomendada según peso corporal (aprox. 35 ml / kg)
   const { data: plan } = usePersonalPlan();
   const waterGoalMl = waterGoalMlFor(plan?.dailyGoals.waterMl, currentWeight);
 
   // Metas nutricionales activas
-  const activeGoal = dailyNutrition?.goal;
-  const caloriesGoal = activeGoal?.calories ?? (tdee || 2000);
-  const proteinGoal = activeGoal?.protein_g ?? (currentWeight ? Math.round(currentWeight * 1.8) : 130);
-  const carbsGoal = activeGoal?.carbs_g ?? 200;
-  const fatGoal = activeGoal?.fat_g ?? 60;
+  // Editar siempre la pauta base. El diario indica cuándo se aplica una carga.
+  const activeGoal = dailyNutrition?.standardGoal;
 
   return (
     <ScrollView style={styles.root} contentContainerStyle={styles.content}>
       <PageHeading
-        eyebrow="A tu medida"
-        title="Tu espacio"
-        description="Administra tu perfil, tus metas y los hábitos que quieres mantener."
+        eyebrow="Ajustes"
+        title="Mi perfil"
       />
 
       {/* Tarjeta de Identidad / Avatar */}
@@ -410,10 +399,10 @@ export default function SettingsScreen() {
         bmiCategory={bmiCategory}
         bmr={bmr}
         tdee={tdee}
-        caloriesGoal={caloriesGoal}
-        proteinGoal={proteinGoal}
-        carbsGoal={carbsGoal}
-        fatGoal={fatGoal}
+        caloriesGoal={activeGoal?.calories ?? null}
+        proteinGoal={activeGoal?.protein_g ?? null}
+        carbsGoal={activeGoal?.carbs_g ?? null}
+        fatGoal={activeGoal?.fat_g ?? null}
         waterGoalMl={waterGoalMl}
         onOpenWeightModal={() => setShowWeightModal(true)}
         onOpenProfileSetup={() =>
@@ -575,27 +564,15 @@ export default function SettingsScreen() {
       />
 
       {/* Modal de Metas Personalizadas */}
-      <CustomGoalsModal
+      {activeGoal && <CustomGoalsModal
         visible={showCustomGoalsModal}
-        initialCalories={caloriesGoal}
-        initialProtein={proteinGoal}
-        initialCarbs={carbsGoal}
-        initialFat={fatGoal}
-        autoSuggested={
-          applied?.proposal.goals ?? (currentWeight && heightCm
-            ? calculateNutritionGoals({
-                fullName: profile?.full_name || "Usuario",
-                gender: profile?.gender ?? "other",
-                age: profile?.age ?? 30,
-                heightCm,
-                weightKg: currentWeight,
-                activityLevel: profile?.activity_level ?? "moderate",
-                objective: profile?.objective ?? "maintain",
-              })
-            : null)
-        }
+        initialCalories={activeGoal.calories}
+        initialProtein={activeGoal.protein_g}
+        initialCarbs={activeGoal.carbs_g}
+        initialFat={activeGoal.fat_g}
+        autoSuggested={applied?.proposal.goals ?? suggested ?? null}
         onClose={() => setShowCustomGoalsModal(false)}
-      />
+      />}
     </ScrollView>
   );
 }
@@ -722,7 +699,6 @@ const styles = StyleSheet.create({
     color: colors.textSecondary,
     marginBottom: 14,
   },
-  pressed: { opacity: 0.75 },
   themeCard: {
     backgroundColor: colors.card,
     borderRadius: 20,

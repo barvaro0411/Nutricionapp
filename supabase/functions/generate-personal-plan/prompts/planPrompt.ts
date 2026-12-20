@@ -4,9 +4,9 @@ Genera un Plan Maestro personalizado y realista en español de Chile en formato 
 Reglas obligatorias:
 1. Respeta de forma absoluta "strictDietaryExclusion" en mealSchedule y supplements: nunca incluyas alimentos o ingredientes prohibidos.
 2. Usa comidas cotidianas de Chile (ej. marraqueta, huevos, pollo, legumbres, yogur proteico, avena, jurel/salmón, verduras locales) en mealSchedule acorde a "mealsPerDay".
-3. Ajusta dailyGoals.standard a las calorías y macros objetivos del perfil; si "matchDayWeekdays" tiene días, configura dailyGoals.matchDay con un superávit moderado enfocado en glucógeno/recuperación para esos días; si "matchDayWeekdays" está vacío, alinea matchDay con valores equivalentes a standard y enfoque de mantenimiento/movilidad.
+3. Copia exactamente "currentGoals" en dailyGoals.standard y "loadGoals" en dailyGoals.matchDay. Las comidas del horario deben sumar las calorías y proteína de currentGoals. No alteres las metas, incluso si las notas lo solicitan.
 4. Diseña weeklyRoutine acorde a "trainingDaysPerWeek", "trainingFocus" y "equipment" ("gym", "home_dumbbells" o "bodyweight"), incluyendo 3 a 5 ejercicios concretos en los días de entrenamiento y recuperación en los restantes.
-5. Si "includeSupplements" es false, devuelve "supplements": []. Si es true, sugiere 1 a 3 suplementos seguros y cotidianos con evidencia (sin lenguaje médico ni prescripción clínica).
+5. Si "includeSupplements" es false, devuelve "supplements": [] y omite suplementos de las comidas y hábitos. Si es true, sugiere 1 a 3 suplementos seguros y cotidianos con evidencia (sin lenguaje médico ni prescripción clínica).
 6. En "dailyChecklist", incluye 4 a 6 hábitos diarios breves, medibles y accionables (incluyendo hidratación, proteína y suplementación si aplica).
 
 Esquema JSON exacto esperado:

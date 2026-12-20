@@ -73,10 +73,10 @@ export function summarizeDayPlan(day: WeeklyDaySlots) {
     const slot = day?.[moment.id];
     if (!slot) continue;
     mealCount++;
-    calories += slot.caloriesPerServing;
-    protein += slot.proteinPerServing;
-    carbs += slot.carbsPerServing;
-    fat += slot.fatPerServing;
+    calories += slot.caloriesPerServing * slot.servings;
+    protein += slot.proteinPerServing * slot.servings;
+    carbs += slot.carbsPerServing * slot.servings;
+    fat += slot.fatPerServing * slot.servings;
   }
 
   return {
@@ -122,6 +122,7 @@ export function autoGenerateWeeklyPlan(params: {
   customAllergies?: string[];
   targetCalories?: number;
   targetProtein?: number;
+  weekTargets?: { calories: number; protein: number }[];
 }): { plan: WeeklyPlanGrid; compatibleCount: number } {
   const {
     recipes,
@@ -133,10 +134,11 @@ export function autoGenerateWeeklyPlan(params: {
 
   const hasFilters = restrictions.length > 0 || customAllergies.length > 0;
   const compatible = hasFilters
-    ? recipes.filter((r) => isRecipeCompatible(r, restrictions, customAllergies).compatible)
+    ? recipes.filter((r) => r.ingredients.length > 0 && r.ingredients.every(i => i.foodName.trim()) &&
+        isRecipeCompatible(r, restrictions, customAllergies).compatible)
     : recipes;
 
-  const pool = compatible.length > 0 ? compatible : recipes;
+  const pool = compatible;
   const plan = createEmptyWeeklyPlan();
 
   if (!pool.length) {
@@ -154,52 +156,31 @@ export function autoGenerateWeeklyPlan(params: {
     byMoment.get(recipe.mealType)?.push(recipe);
   }
 
-  // Priorizar recetas con buena densidad proteica si la meta diaria de proteína es exigente
-  const perMealProteinHint = targetProtein / 3.5;
-  const sortCandidates = (list: Recipe[], idealCal: number) =>
-    [...list].sort((a, b) => {
-      const favDiff = Number(Boolean(b.isFavorite)) - Number(Boolean(a.isFavorite));
-      if (favDiff !== 0) return favDiff;
-      const distA =
-        Math.abs(a.caloriesPerServing - idealCal) -
-        Math.min(120, (a.proteinPerServing - perMealProteinHint) * 3);
-      const distB =
-        Math.abs(b.caloriesPerServing - idealCal) -
-        Math.min(120, (b.proteinPerServing - perMealProteinHint) * 3);
-      return distA - distB;
-    });
-
-  const sortedByMoment: Record<MealType, Recipe[]> = {
-    desayuno: sortCandidates(
-      byMoment.get("desayuno")!.length ? byMoment.get("desayuno")! : pool,
-      targetCalories * 0.25
-    ),
-    almuerzo: sortCandidates(
-      byMoment.get("almuerzo")!.length ? byMoment.get("almuerzo")! : pool,
-      targetCalories * 0.36
-    ),
-    cena: sortCandidates(
-      byMoment.get("cena")!.length
-        ? byMoment.get("cena")!
-        : byMoment.get("almuerzo")!.length
-          ? byMoment.get("almuerzo")!
-          : pool,
-      targetCalories * 0.27
-    ),
-    snack: sortCandidates(byMoment.get("snack")!, targetCalories * 0.12),
-  };
+  const previous = new Map<MealType, string>();
+  const withSnack = !!byMoment.get("snack")!.length;
+  const shares = withSnack
+    ? { desayuno: 0.25, almuerzo: 0.36, cena: 0.27, snack: 0.12 }
+    : { desayuno: 0.28, almuerzo: 0.41, cena: 0.31, snack: 0 };
 
   WEEKLY_PLANNER_DAYS.forEach((day, dayIndex) => {
-    const moments: MealType[] = sortedByMoment.snack.length
-      ? ["desayuno", "almuerzo", "cena", "snack"]
-      : ["desayuno", "almuerzo", "cena"];
-
-    for (const m of moments) {
-      const candidates = sortedByMoment[m];
-      if (!candidates.length) continue;
-      // Offset por momento para variar entre días y no elegir siempre el índice 0
-      const chosen = candidates[(dayIndex + (m === "cena" ? 1 : 0)) % candidates.length];
-      plan[day.id][m] = recipeToPlannerSlot(chosen, 1);
+    const goal = params.weekTargets?.[(dayIndex + 1) % 7];
+    const alreadyChosen = new Set<string>();
+    for (const { id } of WEEKLY_PLANNER_MOMENTS) {
+      if (!shares[id]) continue;
+      const idealCalories = (goal?.calories ?? targetCalories) * shares[id];
+      const idealProtein = (goal?.protein ?? targetProtein) * shares[id];
+      const options = byMoment.get(id)!;
+      const alternatives = id === "cena" && byMoment.get("almuerzo")!.length ? byMoment.get("almuerzo")! : pool;
+      const candidates = options.length ? options : alternatives;
+      const different = candidates.filter(r => !alreadyChosen.has(r.id) && r.id !== previous.get(id));
+      const variety = candidates.filter(r => !alreadyChosen.has(r.id));
+      const available = different.length ? different : variety.length ? variety : candidates;
+      const score = (r: Recipe) => Math.abs(r.caloriesPerServing - idealCalories) +
+        Math.max(0, idealProtein - r.proteinPerServing) * 4 - (r.isFavorite ? 30 : 0);
+      const chosen = available.reduce((best, r) => score(r) < score(best) ? r : best);
+      plan[day.id][id] = recipeToPlannerSlot(chosen, 1);
+      previous.set(id, chosen.id);
+      alreadyChosen.add(chosen.id);
     }
   });
 

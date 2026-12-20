@@ -133,6 +133,11 @@ describe("weightService", () => {
     expect(mockProfileUpdateSingle).toHaveBeenCalledTimes(1);
   });
 
+  it("no crea un peso objetivo a partir del peso actual o el objetivo deportivo", async () => {
+    const profile = { current_weight_kg: 81, objective: "gain_muscle" } as Parameters<typeof getTargetWeight>[1];
+    expect(await getTargetWeight("user-no-target", profile)).toBeNull();
+  });
+
   it("lee y guarda el peso objetivo sincronizando con profiles.target_weight_kg", async () => {
     mockProfileUpdateSingle.mockResolvedValue({ data: null, error: null });
 

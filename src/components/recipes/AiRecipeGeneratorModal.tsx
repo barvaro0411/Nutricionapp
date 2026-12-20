@@ -1,3 +1,4 @@
+import { mealMoment } from "@/utils/dates";
 import React, { useEffect, useState } from "react";
 import {
   ActivityIndicator,
@@ -45,14 +46,6 @@ const PREP_TIME_OPTIONS: Array<{ value: number | undefined; label: string }> = [
   { value: undefined, label: "Sin límite" },
 ];
 
-function inferDefaultMealTypeByHour(): MealType {
-  const hour = new Date().getHours();
-  if (hour < 11) return "desayuno";
-  if (hour < 16) return "almuerzo";
-  if (hour < 19) return "snack";
-  return "cena";
-}
-
 function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, Math.round(value)));
 }
@@ -70,7 +63,7 @@ export function AiRecipeGeneratorModal({
   const generateMutation = useGenerateRecipe();
 
   const [mealType, setMealType] = useState<MealType>(
-    defaultMealType || inferDefaultMealTypeByHour()
+    defaultMealType || mealMoment()
   );
   const [maxPrepMinutes, setMaxPrepMinutes] = useState<number | undefined>(30);
   const [servings, setServings] = useState<number>(1);

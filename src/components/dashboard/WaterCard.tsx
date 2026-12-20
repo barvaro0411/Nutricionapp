@@ -44,8 +44,6 @@ export function WaterCard({
     }
   };
 
-  const isAfternoonRisk = isToday && new Date().getHours() >= 15 && progressPct < 50;
-
   return (
     <View style={styles.card}>
       <View style={styles.headerRow}>
@@ -54,7 +52,7 @@ export function WaterCard({
             <Droplets size={16} color={colors.water} />
           </View>
           <View style={styles.headerCopy}>
-            <Text accessibilityRole="header" style={styles.overline}>Tu hidratación</Text>
+            <Text accessibilityRole="header" style={styles.overline}>{isToday ? "Agua de hoy" : "Agua del día"} · {progressPct}%</Text>
             <Text style={styles.valueText}>
               {totalMl.toLocaleString("es-CL")}{" "}
               <Text style={styles.targetText}>/ {safeTarget.toLocaleString("es-CL")} ml</Text>
@@ -77,30 +75,9 @@ export function WaterCard({
               <Text style={styles.undoText}>−{lastAmountMl} ml</Text>
             </TouchableOpacity>
           )}
-          <View style={[styles.pctBadge, isAfternoonRisk && styles.pctBadgeWarning]}>
-            <Text style={[styles.pctText, isAfternoonRisk && styles.pctTextWarning]}>{progressPct}%</Text>
-          </View>
         </View>
       </View>
-
-      {/* Barra de progreso de agua compacta y sin redundancias */}
       <View style={styles.statusSection}>
-        <View style={styles.statusRow}>
-          <Text style={[styles.waterMessage, isAfternoonRisk && styles.waterMessageWarning]}>
-            {totalMl >= safeTarget
-              ? "Meta de agua alcanzada"
-              : isAfternoonRisk
-              ? "⚠️ Hidratación baja esta tarde"
-              : isToday ? "Un vaso a la vez" : "Total del día"}
-          </Text>
-          <Text style={styles.waterDescription}>
-            {totalMl >= safeTarget
-              ? "Registro al día"
-              : isAfternoonRisk
-              ? `Llevas solo ${progressPct}%. Toma un vaso ahora.`
-              : `${Math.max(0, safeTarget - totalMl).toLocaleString("es-CL")} ml restantes`}
-          </Text>
-        </View>
         <View
           style={styles.track}
           accessible
@@ -121,7 +98,7 @@ export function WaterCard({
       </View>
 
       <View style={styles.actionsRow}>
-        {[250, 500, 750].map((ml, index) => (
+        {[250, 500, 750].map((ml) => (
           <TouchableOpacity
             key={ml}
             style={styles.pillBtn}
@@ -131,11 +108,10 @@ export function WaterCard({
             accessibilityLabel={"Añadir " + ml + " ml de agua"}
           >
             <Text style={styles.pillText}>+{ml} ml</Text>
-            <Text style={styles.pillSubtext}>{["Vaso", "Botella", "Shaker"][index]}</Text>
           </TouchableOpacity>
         ))}
         <TouchableOpacity
-          style={[styles.pillBtn, custom && { borderColor: colors.water }]}
+          style={[styles.pillBtn, { flexDirection: "row" }, custom && { borderColor: colors.water }]}
           onPress={() => setCustom(!custom)}
           disabled={loading}
           accessibilityRole="button"
@@ -145,7 +121,7 @@ export function WaterCard({
           {loading ? <ActivityIndicator size="small" color={colors.water} /> : (
             <>
               {custom ? <X size={15} color={colors.water} /> : <Plus size={15} color={colors.water} />}
-              <Text style={styles.pillSubtext}>{custom ? "Cerrar" : "Otra"}</Text>
+              <Text style={styles.pillText}>{custom ? "Cerrar" : "Otra"}</Text>
             </>
           )}
         </TouchableOpacity>
@@ -191,7 +167,7 @@ const styles = StyleSheet.create({
   card: {
     backgroundColor: colors.card,
     borderRadius: 22,
-    padding: 16,
+    padding: 14,
     borderWidth: 1,
     borderColor: colors.cardBorder,
     ...shadows.card,
@@ -201,7 +177,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
-    marginBottom: 12,
+    marginBottom: 10,
   },
   headerLeft: {
     flexDirection: "row",
@@ -220,7 +196,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 4,
     paddingHorizontal: 8,
-    minHeight: 34,
+    minHeight: 44,
     paddingVertical: 5,
     borderRadius: 8,
     backgroundColor: colors.surfaceMuted,
@@ -261,43 +237,7 @@ const styles = StyleSheet.create({
     fontWeight: "600",
     color: colors.textMuted,
   },
-  pctBadge: {
-    backgroundColor: colors.waterLight,
-    paddingHorizontal: 9,
-    paddingVertical: 4,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: colors.waterTrack,
-  },
-  pctText: {
-    fontSize: 11.5,
-    fontWeight: "800",
-    color: colors.water,
-  },
-  statusSection: {
-    marginBottom: 14,
-  },
-  statusRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "baseline",
-    flexWrap: "wrap",
-    gap: 4,
-    marginBottom: 6,
-  },
-  waterMessage: {
-    color: colors.text,
-    fontSize: 12.5,
-    fontWeight: "700",
-  },
-  waterMessageWarning: {
-    color: colors.warning,
-  },
-  waterDescription: {
-    fontSize: 11,
-    color: colors.textSecondary,
-    fontWeight: "500",
-  },
+  statusSection: { marginBottom: 10 },
   track: {
     height: 6,
     backgroundColor: colors.waterTrack,
@@ -312,11 +252,10 @@ const styles = StyleSheet.create({
   actionsRow: { flexDirection: "row", gap: 6, alignItems: "center", flexWrap: "wrap" },
   pillBtn: {
     flex: 1, minWidth: 55, alignItems: "center", justifyContent: "center",
-    minHeight: 50, borderRadius: 12, backgroundColor: colors.waterLight,
+    minHeight: 44, borderRadius: 12, backgroundColor: colors.waterLight,
     borderWidth: 1, borderColor: colors.waterTrack, gap: 2,
   },
   pillText: { fontSize: 12, fontWeight: "700", color: colors.text },
-  pillSubtext: { fontSize: 11, fontWeight: "500", color: colors.textSecondary },
   customArea: { marginTop: 10, gap: 6 },
   inputWrap: {
     flexDirection: "row", alignItems: "center", gap: 6, flex: 1,
@@ -326,15 +265,8 @@ const styles = StyleSheet.create({
   input: { fontSize: 16, flex: 1, color: colors.text, minWidth: 0 },
   submit: {
     minHeight: 46, paddingHorizontal: 20, borderRadius: 12,
-    backgroundColor: colors.primaryDark, justifyContent: "center",
+    backgroundColor: colors.primary, justifyContent: "center",
   },
   submitText: { fontSize: 14, color: "#fff", fontWeight: "700" },
   error: { color: colors.danger, fontSize: 13 },
-  pctBadgeWarning: {
-    backgroundColor: colors.warningLight,
-    borderColor: colors.warning,
-  },
-  pctTextWarning: {
-    color: colors.warning,
-  },
 });

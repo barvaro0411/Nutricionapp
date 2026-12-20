@@ -1,8 +1,8 @@
 import React from "react";
 import { Tabs } from "expo-router";
-import { View, Text, StyleSheet, useWindowDimensions } from "react-native";
+import { useWindowDimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { LayoutDashboard, CalendarDays, Plus, Sparkles, UserRound, Leaf } from "lucide-react-native";
+import { LayoutDashboard, CalendarDays, Plus, Sparkles, UserRound } from "lucide-react-native";
 import { colors } from "@/constants/colors";
 import { AppTabBar, appTabBarHeight } from "@/components/common/AppTabBar";
 
@@ -15,31 +15,9 @@ export default function TabLayout() {
       tabBar={props => <AppTabBar {...props} />}
       screenOptions={{
         tabBarActiveTintColor: colors.primary,
-        headerTitle: () => (
-          <View style={styles.brand}>
-            <View style={styles.brandIcon}>
-              <Leaf size={20} color={colors.primary} />
-            </View>
-            <View>
-              <Text style={styles.brandText}>Nutrición IA</Text>
-              <Text style={styles.brandTagline}>Comer bien, a tu ritmo</Text>
-            </View>
-          </View>
-        ),
+        headerShown: false,
+        sceneStyle: { backgroundColor: colors.background, paddingTop: insets.top },
         tabBarStyle: { height: appTabBarHeight(insets.bottom, wide) },
-        headerStyle: {
-          backgroundColor: colors.background,
-          elevation: 0,
-          shadowOpacity: 0,
-          borderBottomWidth: 1,
-          borderBottomColor: colors.cardBorder,
-        },
-        headerTitleStyle: {
-          fontWeight: "800",
-          fontSize: 18,
-          color: colors.text,
-          letterSpacing: -0.3,
-        },
       }}
     >
       {/* Tab 1: Hoy */}
@@ -90,7 +68,7 @@ export default function TabLayout() {
         options={{
           title: "Coach",
           tabBarAccessibilityLabel: "Abrir asistente",
-          headerShown: false, // CoachChatScreen ya maneja su propia cabecera completa
+          sceneStyle: { backgroundColor: colors.background },
           tabBarIcon: ({ color, focused }) => (
             <Sparkles
               size={21}
@@ -119,10 +97,3 @@ export default function TabLayout() {
     </Tabs>
   );
 }
-
-const styles = StyleSheet.create({
-  brand: { flexDirection: "row", alignItems: "center", gap: 8 },
-  brandIcon: { width: 36, height: 36, borderRadius: 12, backgroundColor: colors.primaryLight, alignItems: "center", justifyContent: "center" },
-  brandText: { fontSize: 17, fontWeight: "800", letterSpacing: -0.5, color: colors.text },
-  brandTagline: { fontSize: 9, color: colors.textSecondary, marginTop: 2 },
-});

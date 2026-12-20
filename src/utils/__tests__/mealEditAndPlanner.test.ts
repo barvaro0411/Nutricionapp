@@ -10,6 +10,7 @@ import {
   buildShoppingItemsFromWeeklyPlan,
   createEmptyWeeklyPlan,
   recipeToPlannerSlot,
+  summarizeDayPlan,
   summarizeWeekPlan,
 } from "../weeklyPlanner";
 import type { Recipe } from "@/types/recipe";
@@ -173,6 +174,24 @@ describe("weeklyPlanner", () => {
     expect(compatibleCount).toBe(2);
     expect(plan.lun.desayuno?.recipeId).not.toBe("r1");
     expect(summarizeWeekPlan(plan).plannedMeals).toBe(21);
+  });
+
+  test("never falls back to recipes excluded by filters or missing ingredients", () => {
+    const { plan, compatibleCount } = autoGenerateWeeklyPlan({
+      recipes: [catalog[0], { ...catalog[1], ingredients: [] }],
+      restrictions: ["lactose_intolerance"],
+    });
+    expect(compatibleCount).toBe(0);
+    expect(summarizeWeekPlan(plan).plannedMeals).toBe(0);
+    expect(autoGenerateWeeklyPlan({ recipes: [catalog[1]], customAllergies: ["pollo"] }).compatibleCount).toBe(0);
+  });
+
+  test("uses the planned servings in both day and week totals", () => {
+    const plan = createEmptyWeeklyPlan();
+    plan.lun.almuerzo = recipeToPlannerSlot(catalog[1], 2);
+    plan.mar.almuerzo = recipeToPlannerSlot(catalog[1], 1);
+    expect(summarizeDayPlan(plan.lun)).toMatchObject({ calories: 1120, protein: 92, carbs: 100, fat: 30 });
+    expect(summarizeWeekPlan(plan)).toMatchObject({ avgDailyCalories: 840, avgDailyProtein: 69 });
   });
 
   test("buildShoppingItemsFromWeeklyPlan consolidates repeated ingredients across days and scales servings", () => {

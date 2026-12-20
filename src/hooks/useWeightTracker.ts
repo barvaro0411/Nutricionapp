@@ -15,7 +15,7 @@ export function useWeightTracker(maxPoints = 10, from?: string, through?: string
   const userId = user?.id || "";
 
   const query = useQuery({
-    queryKey: ["weightTracker", userId, profile?.current_weight_kg, profile?.objective],
+    queryKey: ["weightTracker", userId, profile?.current_weight_kg, profile?.target_weight_kg],
     enabled: !!userId,
     queryFn: async () => {
       const [entries, targetWeightKg] = await Promise.all([

@@ -28,77 +28,18 @@ export function DashboardQuickActions({
 }: DashboardQuickActionsProps) {
   return (
     <View style={styles.quickActionsBar}>
-      <TouchableOpacity
-        style={styles.quickActionBtn}
-        accessibilityRole="button"
-        accessibilityLabel="Registrar con foto"
-        onPress={onCamera}
-        activeOpacity={0.8}
-      >
-        <View
-          style={[
-            styles.quickActionIconWrap,
-            { backgroundColor: colors.primaryLight },
-          ]}
-        >
-          <Camera size={17} color={colors.primary} />
-        </View>
-        <Text style={styles.quickActionText}>Foto IA</Text>
-      </TouchableOpacity>
-
-      <TouchableOpacity
-        style={styles.quickActionBtn}
-        accessibilityRole="button"
-        accessibilityLabel="Registrar con texto o voz"
-        onPress={onTextVoice}
-        activeOpacity={0.8}
-      >
-        <View
-          style={[
-            styles.quickActionIconWrap,
-            { backgroundColor: colors.proteinLight },
-          ]}
-        >
-          <Mic size={17} color={colors.protein} />
-        </View>
-        <Text style={styles.quickActionText}>Voz/Texto</Text>
-      </TouchableOpacity>
-
-      <TouchableOpacity
-        style={styles.quickActionBtn}
-        accessibilityRole="button"
-        accessibilityLabel="Registrar con código de barras"
-        onPress={onBarcode}
-        activeOpacity={0.8}
-      >
-        <View
-          style={[
-            styles.quickActionIconWrap,
-            { backgroundColor: colors.fatLight },
-          ]}
-        >
-          <Barcode size={17} color={colors.fat} />
-        </View>
-        <Text style={styles.quickActionText}>Código</Text>
-      </TouchableOpacity>
-
-      <TouchableOpacity
-        style={styles.quickActionBtn}
-        accessibilityRole="button"
-        accessibilityLabel="Registrar comida frecuente"
-        onPress={onFavorites}
-        activeOpacity={0.8}
-      >
-        <View
-          style={[
-            styles.quickActionIconWrap,
-            { backgroundColor: colors.carbsLight },
-          ]}
-        >
-          <Star size={17} color={colors.carbs} />
-        </View>
-        <Text style={styles.quickActionText}>Frecuentes</Text>
-      </TouchableOpacity>
+      {([
+        [Camera, "Foto IA", "Registrar con foto", onCamera],
+        [Mic, "Voz o texto", "Registrar con texto o voz", onTextVoice],
+        [Barcode, "Código", "Registrar con código de barras", onBarcode],
+        [Star, "Frecuentes", "Registrar comida frecuente", onFavorites],
+      ] as const).map(([Icon, title, label, action], index) => (
+        <TouchableOpacity key={title} accessibilityRole="button" accessibilityLabel={label}
+          style={[styles.quickActionBtn, index === 0 && styles.primary]} onPress={action} activeOpacity={0.8}>
+          <Icon size={21} color={index === 0 ? "white" : colors.primaryDark} />
+          <Text style={[styles.quickActionText, index === 0 && { color: "white" }]}>{title}</Text>
+        </TouchableOpacity>
+      ))}
     </View>
   );
 }
@@ -118,7 +59,7 @@ export function DashboardAssistantBanners({
 }: DashboardAssistantBannersProps) {
   return (
     <View style={styles.weekHubWrap}>
-      <Text style={styles.weekHubLabel}>TU SEMANA Y HERRAMIENTAS</Text>
+      <Text style={styles.weekHubLabel}>PLANIFICACIÓN</Text>
 
       <View style={styles.weekShortcutsRow}>
         <TouchableOpacity
@@ -205,35 +146,11 @@ export function DashboardAssistantBanners({
 }
 
 const styles = StyleSheet.create({
-  quickActionsBar: {
-    flexDirection: "row",
-    gap: 8,
-    marginTop: 12,
-    marginBottom: 18,
-  },
-  quickActionBtn: {
-    flex: 1,
-    backgroundColor: colors.surfaceMuted,
-    borderRadius: 15,
-    paddingVertical: 10,
-    alignItems: "center",
-    borderWidth: 1,
-    borderColor: colors.cardBorder,
-  },
-  quickActionIconWrap: {
-    width: 32,
-    height: 32,
-    borderRadius: 10,
-    justifyContent: "center",
-    alignItems: "center",
-    marginBottom: 5,
-  },
-  quickActionText: {
-    fontSize: 11,
-    fontWeight: "700",
-    color: colors.text,
-    letterSpacing: -0.1,
-  },
+  quickActionsBar: { flexDirection: "row", gap: 7, marginVertical: 14 },
+  quickActionBtn: { flex: 1, minWidth: 0, borderRadius: 16, gap: 6, minHeight: 68, paddingVertical: 9,
+    justifyContent: "center", alignItems: "center", backgroundColor: colors.card, borderWidth: 1, borderColor: colors.cardBorder },
+  primary: { backgroundColor: colors.primary, borderColor: colors.primary },
+  quickActionText: { fontSize: 12, fontWeight: "600", color: colors.text, textAlign: "center" },
   weekHubWrap: {
     marginBottom: 14,
     gap: 10,

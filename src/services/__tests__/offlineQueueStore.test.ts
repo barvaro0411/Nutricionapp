@@ -14,7 +14,7 @@ import {
   removeQueuedMutation,
   updateQueuedMutation,
   clearQueue,
-  updateAccessTokens,
+  sessionQueue,
   buildMealMutation,
   buildWaterMutation,
   requestBackgroundSync,
@@ -22,16 +22,22 @@ import {
 } from "../offlineQueueStore";
 import { syncOfflineQueueNow, useOfflineStore } from "../offlineService";
 
+const session = { user: { id: "user-abc" }, access_token: "fresh" };
+const queued = (id: string, userId = session.user.id) => buildMealMutation({
+  id, userId, accessToken: "old", mealType: "almuerzo", items: [], clientRequestId: id,
+});
+
 describe("offlineQueueStore & offlineService", () => {
   beforeEach(async () => {
     await clearQueue();
-    useOfflineStore.getState().resetPendingSync();
+    useOfflineStore.getState().resetPendingSync(session.user.id);
   });
 
   describe("mutation builders", () => {
     it("builds a self-contained meal mutation with RPC parameters", () => {
       const mutation = buildMealMutation({
         id: "meal-1",
+        userId: "user-abc",
         accessToken: "test-token-123",
         mealType: "almuerzo",
         items: [{ food: "Arroz con pollo", grams: 300, unit: "g", calories: 450, protein: 30, carbs: 50, fat: 12 }],
@@ -128,22 +134,12 @@ describe("offlineQueueStore & offlineService", () => {
       expect(items[0].error).toBe("Temporary network error");
     });
 
-    it("updates access tokens across all queued items", async () => {
-      const m: QueuedMutation = {
-        id: "m-token",
-        url: "https://example.com/api",
-        method: "POST",
-        headers: { Authorization: "Bearer old-token" },
-        body: {},
-        createdAt: Date.now(),
-        attempts: 1,
-      };
-      await enqueueMutation(m);
-
-      await updateAccessTokens("new-fresh-token");
-
-      const items = await getQueuedMutations();
-      expect(items[0].headers.Authorization).toBe("Bearer new-fresh-token");
+    it("separa cuentas y nunca reasigna comidas antiguas sin propietario", async () => {
+      await enqueueMutation(queued("m1"));
+      await enqueueMutation(queued("m2", "other"));
+      await enqueueMutation({ ...queued("legacy"), ownerId: undefined });
+      await enqueueMutation(buildWaterMutation({ id: "w1", accessToken: "other", userId: "other", amountMl: 300 }));
+      expect((await sessionQueue(session)).map(m => m.id)).toEqual(["m1"]);
     });
   });
 
@@ -161,17 +157,19 @@ describe("offlineQueueStore & offlineService", () => {
       global.fetch = originalFetch;
     });
 
+    it("usa la sesión correcta, evita el envío doble y conserva rechazos", async () => {
+      await enqueueMutation(queued("a"));
+      await enqueueMutation(queued("b", "other"));
+      global.fetch = jest.fn().mockResolvedValue({ ok: false, status: 400 });
+      await Promise.all([syncOfflineQueueNow(session), syncOfflineQueueNow(session)]);
+      expect(global.fetch).toHaveBeenCalledTimes(1);
+      expect((global.fetch as jest.Mock).mock.calls[0][1].headers.Authorization).toBe("Bearer fresh");
+      expect(await getQueuedMutations()).toHaveLength(2);
+      expect((await sessionQueue(session))[0].error).toBe("400");
+    });
+
     it("replays successful mutations and clears them from queue", async () => {
-      const m: QueuedMutation = {
-        id: "m-sync-ok",
-        url: "https://example.com/api",
-        method: "POST",
-        headers: {},
-        body: { test: true },
-        createdAt: Date.now(),
-        attempts: 0,
-      };
-      await enqueueMutation(m);
+      await enqueueMutation(queued("m-sync-ok"));
 
       global.fetch = jest.fn().mockResolvedValue({
         ok: true,
@@ -179,7 +177,7 @@ describe("offlineQueueStore & offlineService", () => {
         json: async () => ({ success: true }),
       });
 
-      const res = await syncOfflineQueueNow();
+      const res = await syncOfflineQueueNow(session);
       expect(res.success).toBe(true);
       expect(res.syncedCount).toBe(1);
 
@@ -188,23 +186,14 @@ describe("offlineQueueStore & offlineService", () => {
     });
 
     it("retains mutations when server returns 401 and increments attempts", async () => {
-      const m: QueuedMutation = {
-        id: "m-sync-401",
-        url: "https://example.com/api",
-        method: "POST",
-        headers: {},
-        body: { test: true },
-        createdAt: Date.now(),
-        attempts: 0,
-      };
-      await enqueueMutation(m);
+      await enqueueMutation(queued("m-sync-401"));
 
       global.fetch = jest.fn().mockResolvedValue({
         ok: false,
         status: 401,
       });
 
-      const res = await syncOfflineQueueNow();
+      const res = await syncOfflineQueueNow(session);
       expect(res.syncedCount).toBe(0);
 
       const remaining = await getQueuedMutations();

@@ -2,8 +2,9 @@ import type { MasterPlanData } from "@/data/masterPlan";
 import type { Database } from "@/types/database.types";
 import { ActivityLevel, Goals, GoalsSchema, Objective, OnboardingProfileSchema } from "@/types/profile";
 import { Measurement, decimal, displayDate, sameSource } from "./bodyComposition";
-import { getMatchDayWeekdays } from "./personalPlan";
-import { calculateBMR, calculateTDEE, distributeMacros } from "./nutritionCalculator";
+import { withStandardGoals } from "./planGoals";
+import { automaticGoalWarning } from "./goalEligibility";
+import { calculateBMR, calculateTDEE, calculateNutritionGoals } from "./nutritionCalculator";
 
 export type Profile = Database["public"]["Tables"]["profiles"]["Row"];
 export const objectives = {
@@ -41,10 +42,8 @@ export function makeProposal(profile: Profile, entry: Measurement, objective: Ob
   });
   if (!input.success) return { error: "Completa tu edad, estatura y sexo en el perfil y revisa el peso de la medición." };
   const { age, heightCm, gender, weightKg: weight } = input.data;
-  if (age < 18) return { error: "El cálculo automático está disponible para mayores de 18 años." };
-  if (objective === "lose_weight" && (age < 20 || weight / ((heightCm / 100) ** 2) < 18.5)) {
-    return { error: "Para este perfil no sugerimos un déficit automático. Revisa tu objetivo con un profesional." };
-  }
+  const warning = automaticGoalWarning(input.data);
+  if (warning) return { error: warning };
   const estimate = calculateBMR(weight, heightCm, age, gender);
   const reported = entry.values.bmr;
   // OCR plausibility check, not a clinical cutoff. Never treat basal energy as daily expenditure.
@@ -52,12 +51,7 @@ export function makeProposal(profile: Profile, entry: Measurement, objective: Ob
   const bmr = useReport ? Math.round(reported) : estimate;
   const maintenance = calculateTDEE(bmr, activity);
 
-  // Conservative starting presets for this review, not automatic feedback from one BIA reading.
-  // https://pubmed.ncbi.nlm.nih.gov/37914977/ and https://pubmed.ncbi.nlm.nih.gov/28642676/
-  const delta = objective === "gain_muscle" ? maintenance * 0.05 :
-    objective === "lose_weight" ? -Math.min(maintenance * 0.1, 300) : 0;
-  const proteinRate = activity === "sedentary" ? 1.4 : objective === "maintain" ? 1.6 : 1.8;
-  const goals = GoalsSchema.safeParse(distributeMacros(Math.round(maintenance + delta), weight * proteinRate));
+  const goals = GoalsSchema.safeParse(calculateNutritionGoals(input.data, bmr));
   if (!goals.success || bmr < 600 || bmr > 5000) {
     return { error: "Revisa el informe y los datos del perfil. La estimación queda fuera del rango de la app." };
   }
@@ -93,42 +87,17 @@ export function trendNote(history: Measurement[], selected: Measurement, objecti
   return "Desde el " + displayDate(previous.date) + " · " + changes.join(" · ") + ". " + tip;
 }
 
-// Preserve meal times and the energy split, rounding the cumulative share so
-// the individual targets still sum to the proposed daily totals.
-function resizeMeals(meals: MasterPlanData["mealSchedule"], goals: Goals) {
-  const total = meals.reduce((sum, meal) => sum + meal.energyKcal, 0);
-  const uniform = total === 0 || meals.some(meal => goals.calories * meal.energyKcal / total > 4000);
-  let share = 0;
-  return meals.map((meal, index) => {
-    const before = share;
-    share = uniform ? (index + 1) / meals.length : share + meal.energyKcal / total;
-    const amount = (target: number) => Math.round(target * share) - Math.round(target * before);
-    return { ...meal, energyKcal: amount(goals.calories), proteinG: amount(goals.proteinG) + " g" };
-  });
-}
-
 export function updatePlan(plan: MasterPlanData, entry: Measurement, proposal: Proposal): MasterPlanData {
   const { goals, weight, bmr, objective } = proposal;
   const { fatPercent, skeletal } = entry.values;
-  const targets = {
-    ...goals,
-    caloriesRange: goals.calories + " kcal", carbsRange: goals.carbsG + " g", fatRange: goals.fatG + " g",
-  };
   return {
-    ...plan,
+    ...withStandardGoals(plan, goals),
     user: {
       ...plan.user, currentWeightKg: weight, bmrKcal: bmr,
       bodyFatPct: fatPercent && fatPercent >= 3 && fatPercent <= 70 ? fatPercent : plan.user.bodyFatPct,
       skeletalMuscleKg: skeletal && skeletal >= 10 && skeletal <= 100 ? skeletal : plan.user.skeletalMuscleKg,
       objectiveTitle: objectives[objective], weeklyPaceKg: null,
       objectiveDesc: "Metas estándar revisadas con la medición del " + displayDate(entry.date) + ".",
-    },
-    mealSchedule: resizeMeals(plan.mealSchedule, goals),
-    dailyGoals: {
-      ...plan.dailyGoals,
-      standard: { ...plan.dailyGoals.standard, ...targets, proteinRange: goals.proteinG + " g" },
-      matchDay: getMatchDayWeekdays(plan).length ? plan.dailyGoals.matchDay :
-        { ...plan.dailyGoals.matchDay, ...targets },
     },
   };
 }

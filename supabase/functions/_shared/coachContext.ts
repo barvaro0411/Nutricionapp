@@ -70,7 +70,7 @@ export async function loadCoachContext(
   }
 
   const consumed = sumNutrition((meals.data || []).map(m => ({ calories: Number(m.total_calories), protein: Number(m.total_protein), carbs: Number(m.total_carbs), fat: Number(m.total_fat) })));
-  const remaining = remainingNutrition({ calories: Number(target.calories), protein: Number(target.protein_g), carbs: Number(target.carbs_g), fat: Number(target.fat_g) }, consumed, Number(activity.data?.active_calories_burned || 0));
+  const remaining = remainingNutrition({ calories: Number(target.calories), protein: Number(target.protein_g), carbs: Number(target.carbs_g), fat: Number(target.fat_g) }, consumed);
   const compactPlan = plan ? { objective: plan.user?.objectiveTitle, dailyGoals: plan.dailyGoals, isMatchDayToday: resolvedTarget.isMatchDay, todayChecklist, mealSchedule: plan.mealSchedule, supplements: plan.supplements, dailyChecklist: plan.dailyChecklist,
     weeklyRoutine: Array.isArray(plan.weeklyRoutine) ? plan.weeklyRoutine.map(({ day, activity, goal, intensity }: { day: string; activity: string; goal: string; intensity: string }) => ({ day, activity, goal, intensity })) : [] } : null;
   const dietaryPreferences = includeProfileAndMeals ? extractDietaryPreferences(profile.data) : null;

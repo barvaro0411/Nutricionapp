@@ -19,9 +19,11 @@ import {
   Info,
   Check,
 } from "lucide-react-native";
+import { useOnboardingDraft } from "@/components/profile/OnboardingDraft";
 import { useAuthStore } from "@/stores/useAuthStore";
 import { colors, layout } from "@/constants/colors";
 import {
+  GoalsSchema,
   Gender,
   ActivityLevel,
   Objective,
@@ -30,6 +32,8 @@ import {
 } from "@/types/profile";
 import { useDietaryPreferences } from "@/hooks/useDietaryPreferences";
 import { DietaryPreferencesSection } from "@/components/common/DietaryPreferencesSection";
+import { automaticGoalWarning } from "@/utils/goalEligibility";
+import { computeBmiSummary } from "@/utils/trendInsights";
 import { parseDecimal } from "@/utils/dates";
 import { calculateBMR, calculateTDEE, calculateNutritionGoals } from "@/utils/nutritionCalculator";
 
@@ -38,17 +42,18 @@ export default function ProfileSetupScreen() {
   const params = useLocalSearchParams<{ fromSettings?: string }>();
   const isFromSettings = params.fromSettings === "true";
   const { profile } = useAuthStore();
-  const { restrictions: savedRestrictions, customAllergies: savedCustomAllergies } =
+  const { setDraft } = useOnboardingDraft();
+  const { restrictions: savedRestrictions, customAllergies: savedCustomAllergies, isLoading: loadingPreferences, isError: preferencesError } =
     useDietaryPreferences();
 
-  const [gender, setGender] = useState<Gender>(profile?.gender || "male");
-  const [age, setAge] = useState(profile?.age ? String(profile.age) : "28");
-  const [heightCm, setHeightCm] = useState(profile?.height_cm ? String(profile.height_cm) : "175");
-  const [weightKg, setWeightKg] = useState(profile?.current_weight_kg ? String(profile.current_weight_kg) : "75");
-  const [activityLevel, setActivityLevel] = useState<ActivityLevel>(
-    profile?.activity_level || "moderate"
+  const [gender, setGender] = useState<Gender | null>(profile?.gender ?? null);
+  const [age, setAge] = useState(profile?.age ? String(profile.age) : "");
+  const [heightCm, setHeightCm] = useState(profile?.height_cm ? String(profile.height_cm) : "");
+  const [weightKg, setWeightKg] = useState(profile?.current_weight_kg ? String(profile.current_weight_kg) : "");
+  const [activityLevel, setActivityLevel] = useState<ActivityLevel | null>(
+    profile?.activity_level ?? null
   );
-  const [objective, setObjective] = useState<Objective>(profile?.objective || "lose_weight");
+  const [objective, setObjective] = useState<Objective>(profile?.objective || "maintain");
   const [draftRestrictions, setDraftRestrictions] = useState<DietaryRestriction[]>(savedRestrictions);
   const [draftCustomAllergies, setDraftCustomAllergies] = useState<string[]>(savedCustomAllergies);
   const [showDietary, setShowDietary] = useState(
@@ -91,7 +96,12 @@ export default function ProfileSetupScreen() {
     max: number,
     isFloat = false
   ): string => {
-    const parsed = parseDecimal(currentValue) || min;
+    const parsed = parseDecimal(currentValue);
+    if (!Number.isFinite(parsed) || parsed < min || parsed > max) {
+      setError("Escribe tu medida antes de ajustarla.");
+      return currentValue;
+    }
+    setError(null);
     const next = Math.max(min, Math.min(max, parsed + delta));
     return isFloat ? String(Math.round(next * 10) / 10) : String(Math.round(next));
   };
@@ -104,49 +114,34 @@ export default function ProfileSetupScreen() {
   const isAgeValid = Number.isInteger(parsedAge) && parsedAge >= 14 && parsedAge <= 100;
   const isHeightValid = !isNaN(parsedHeight) && parsedHeight >= 100 && parsedHeight <= 240;
   const isWeightValid = !isNaN(parsedWeight) && parsedWeight >= 30 && parsedWeight <= 300;
-  const canCalculate = isAgeValid && isHeightValid && isWeightValid;
+  const canCalculate = !!gender && !!activityLevel && isAgeValid && isHeightValid && isWeightValid;
 
   const livePreview = useMemo(() => {
-    if (!canCalculate) return null;
+    if (!canCalculate || !gender || !activityLevel) return null;
 
-    const heightM = parsedHeight / 100;
-    const bmi = Math.round((parsedWeight / (heightM * heightM)) * 10) / 10;
-    let bmiCategory = { label: "Saludable", color: colors.primaryDark, bg: colors.primaryLight };
-    if (bmi < 18.5) {
-      bmiCategory = { label: "Bajo peso", color: colors.warning, bg: colors.warningLight };
-    } else if (bmi < 25) {
-      bmiCategory = { label: "Saludable", color: colors.primaryDark, bg: colors.primaryLight };
-    } else if (bmi < 30) {
-      bmiCategory = { label: "Sobrepeso leve", color: colors.warning, bg: colors.warningLight };
-    } else {
-      bmiCategory = { label: "Obesidad", color: colors.danger, bg: colors.dangerLight };
-    }
-
+    const input = { age: parsedAge, heightCm: parsedHeight, weightKg: parsedWeight, gender, activityLevel, objective };
+    if (automaticGoalWarning(input)) return null;
+    const goals = GoalsSchema.safeParse(calculateNutritionGoals(input));
+    if (!goals.success) return null;
+    const summary = parsedAge >= 20 ? computeBmiSummary(parsedWeight, parsedHeight) : null;
     const bmr = calculateBMR(parsedWeight, parsedHeight, parsedAge, gender);
     const tdee = calculateTDEE(bmr, activityLevel);
-
-    let targetCalories = tdee;
-    let objectiveBadge = "Mantenimiento";
-    if (objective === "lose_weight") {
-      targetCalories = Math.max(1200, tdee - Math.min(500, Math.round(tdee * 0.2)));
-      objectiveBadge = "Déficit moderado (-20%)";
-    } else if (objective === "gain_muscle") {
-      targetCalories = Math.round(tdee * 1.1);
-      objectiveBadge = "Superávit controlado (+10%)";
-    }
-
+    const difference = goals.data.calories - tdee;
     return {
-      bmi,
-      bmiCategory,
-      bmr,
-      tdee,
-      targetCalories,
-      objectiveBadge,
-      waterMl: Math.round(parsedWeight * 35),
+      summary, bmr, tdee, goals: goals.data,
+      objectiveBadge: difference ? `${difference > 0 ? "+" : "−"}${Math.abs(difference)} kcal` : "Mantenimiento",
     };
   }, [canCalculate, parsedAge, parsedHeight, parsedWeight, gender, activityLevel, objective]);
 
   const handleCalculateGoals = () => {
+    if (!gender || !activityLevel) {
+      setError("Selecciona el sexo para la fórmula y tu nivel de actividad habitual.");
+      return;
+    }
+    if (loadingPreferences || preferencesError) {
+      setError("Espera a que se carguen tus preferencias de alimentación antes de continuar.");
+      return;
+    }
     if (!isAgeValid) {
       setError("Ingresa una edad válida (entre 14 y 100 años).");
       return;
@@ -162,34 +157,14 @@ export default function ProfileSetupScreen() {
 
     setError(null);
 
-    const calculatedGoals = calculateNutritionGoals({
-      fullName: profile?.full_name || "Usuario",
-      gender,
-      age: parsedAge,
-      heightCm: parsedHeight,
-      weightKg: parsedWeight,
-      activityLevel,
-      objective,
+    setDraft({
+      profile: { gender, age: parsedAge, heightCm: parsedHeight, weightKg: parsedWeight, activityLevel, objective },
+      goals: livePreview?.goals,
+      dietaryRestrictions: draftRestrictions,
+      customAllergies: draftCustomAllergies,
+      fromSettings: isFromSettings,
     });
-
-    router.push({
-      pathname: "/(onboarding)/goals-review",
-      params: {
-        gender,
-        age: parsedAge.toString(),
-        heightCm: parsedHeight.toString(),
-        weightKg: parsedWeight.toString(),
-        activityLevel,
-        objective,
-        calories: calculatedGoals.calories.toString(),
-        proteinG: calculatedGoals.proteinG.toString(),
-        carbsG: calculatedGoals.carbsG.toString(),
-        fatG: calculatedGoals.fatG.toString(),
-        dietaryRestrictions: JSON.stringify(draftRestrictions),
-        customAllergies: JSON.stringify(draftCustomAllergies),
-        fromSettings: isFromSettings ? "true" : undefined,
-      },
-    });
+    router.push("/(onboarding)/goals-review");
   };
 
   const handleBack = () => {
@@ -234,7 +209,7 @@ export default function ProfileSetupScreen() {
         </Text>
         <Text style={styles.subtitle}>
           {isFromSettings
-            ? "Modifica tu peso o rutina para recalcular tus requerimientos con precisión médica."
+            ? "Modifica tu peso o rutina para revisar cómo cambia tu estimación diaria."
             : "Usaremos tus medidas para calcular una pauta adaptada a tu cuerpo y objetivo."}
         </Text>
       </View>
@@ -247,11 +222,11 @@ export default function ProfileSetupScreen() {
               <Sparkles size={16} color={colors.primaryDark} />
               <Text style={styles.liveCardTitle}>Estimación en tiempo real</Text>
             </View>
-            <View style={[styles.bmiPill, { backgroundColor: livePreview.bmiCategory.bg }]}>
-              <Text style={[styles.bmiPillText, { color: livePreview.bmiCategory.color }]}>
-                IMC {livePreview.bmi} · {livePreview.bmiCategory.label}
+            {livePreview.summary && <View style={[styles.bmiPill, { backgroundColor: colors.primaryLight }]}>
+              <Text style={[styles.bmiPillText, { color: colors.primaryDark }]}>
+                IMC {livePreview.summary.bmi.toLocaleString("es-CL")}
               </Text>
-            </View>
+            </View>}
           </View>
 
           <View style={styles.liveMetricsGrid}>
@@ -266,7 +241,7 @@ export default function ProfileSetupScreen() {
             <View style={styles.liveMetricItem}>
               <Text style={styles.liveMetricLabel}>META CALÓRICA</Text>
               <Text style={[styles.liveMetricValue, { color: colors.primaryDark }]}>
-                {livePreview.targetCalories} kcal
+                {livePreview.goals.calories} kcal
               </Text>
               <Text style={styles.liveMetricSub}>{livePreview.objectiveBadge}</Text>
             </View>
@@ -274,10 +249,11 @@ export default function ProfileSetupScreen() {
         </View>
       )}
 
-      {error && (
-        <View style={styles.errorBox} accessibilityRole="alert">
-          <Text style={styles.errorText}>{error}</Text>
-        </View>
+      {canCalculate && !livePreview && (
+        <Text style={styles.infoHintText}>
+          {automaticGoalWarning({ age: parsedAge, heightCm: parsedHeight, weightKg: parsedWeight, objective }) ??
+            "Ingresa una pauta profesional en el siguiente paso. La estimación supera los límites de la app."}
+        </Text>
       )}
 
       {/* 1. SEXO BIOLÓGICO */}
@@ -466,7 +442,7 @@ export default function ProfileSetupScreen() {
             {
               key: "moderate",
               emoji: "🏃‍♂️",
-              title: "Moderado (Recomendado)",
+              title: "Moderado",
               desc: "3 a 5 días de entrenamiento por semana.",
               mult: "x1.55",
             },
@@ -527,7 +503,7 @@ export default function ProfileSetupScreen() {
               key: "lose_weight",
               emoji: "🎯",
               title: "Reducir grasa corporal",
-              desc: "Déficit calórico moderado (~20%) con alta proteína para proteger tu masa muscular.",
+              desc: "Propuesta inicial de 10 % bajo mantenimiento, con un máximo de 300 kcal de diferencia.",
             },
             {
               key: "maintain",
@@ -539,7 +515,7 @@ export default function ProfileSetupScreen() {
               key: "gain_muscle",
               emoji: "💪",
               title: "Aumentar masa muscular",
-              desc: "Superávit calórico controlado (+10%) optimizado para hipertrofia y fuerza.",
+              desc: "Propuesta inicial de 5 % sobre mantenimiento, para revisar junto con tu entrenamiento.",
             },
           ] as const
         ).map((item) => {
@@ -605,15 +581,20 @@ export default function ProfileSetupScreen() {
         )}
       </View>
 
-      {/* Botón de Acción Principal */}
+      {error && (
+        <View style={styles.errorBox} accessibilityRole="alert">
+          <Text style={styles.errorText}>{error}</Text>
+        </View>
+      )}
       <TouchableOpacity
         accessibilityRole="button"
-        accessibilityLabel={isFromSettings ? "Continuar a revisar metas" : "Calcular mis metas nutricionales"}
+        accessibilityLabel={isFromSettings ? "Continuar a revisar metas" : "Revisar mis metas"}
         style={styles.continueButton}
+        disabled={loadingPreferences}
         onPress={handleCalculateGoals}
       >
         <Text style={styles.continueButtonText}>
-          {isFromSettings ? "Continuar a revisión de metas →" : "Calcular mis metas nutricionales →"}
+          {isFromSettings ? "Continuar a revisión de metas →" : "Revisar mis metas →"}
         </Text>
       </TouchableOpacity>
     </ScrollView>

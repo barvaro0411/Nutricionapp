@@ -21,7 +21,7 @@ export function useDietaryPreferences() {
   const queryClient = useQueryClient();
   const userId = user?.id;
 
-  const { data = EMPTY_SNAPSHOT, isLoading } = useQuery({
+  const { data = EMPTY_SNAPSHOT, isLoading, isError } = useQuery({
     queryKey: ["dietaryPreferences", userId],
     queryFn: () => getDietaryPreferencesSnapshot(userId),
     staleTime: 1000 * 60 * 10,
@@ -80,6 +80,7 @@ export function useDietaryPreferences() {
     restrictions,
     customAllergies,
     isLoading,
+    isError,
     toggleRestriction,
     addCustomAllergy,
     removeCustomAllergy,

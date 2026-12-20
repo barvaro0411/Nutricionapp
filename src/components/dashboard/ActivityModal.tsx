@@ -22,6 +22,7 @@ import {
 
 interface ActivityModalProps {
   visible: boolean;
+  dateLabel: string;
   currentBurned: number;
   currentSteps: number;
   onClose: () => void;
@@ -30,6 +31,7 @@ interface ActivityModalProps {
 
 export function ActivityModal({
   visible,
+  dateLabel,
   currentBurned,
   currentSteps,
   onClose,
@@ -40,10 +42,13 @@ export function ActivityModal({
   const [steps, setSteps] = useState(String(currentSteps));
   const [selectedPreset, setSelectedPreset] = useState<ExercisePresetId | null>(null);
   const [durationMin, setDurationMin] = useState<number>(45);
+  const [append, setAppend] = useState(currentBurned > 0 || currentSteps > 0);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     if (visible) {
+      setAppend(currentBurned > 0 || currentSteps > 0);
+      setDurationMin(45);
       setCals(String(currentBurned));
       setSteps(String(currentSteps));
       setSelectedPreset(null);
@@ -58,10 +63,8 @@ export function ActivityModal({
       durationMinutes: minutes,
       weightKg: profileWeight,
     });
-    setCals(String(calories));
-    if (estimatedSteps > 0 && (parseDecimal(steps) || 0) === 0) {
-      setSteps(String(estimatedSteps));
-    }
+    setCals(String(calories + (append ? currentBurned : 0)));
+    setSteps(String(estimatedSteps + (append ? currentSteps : 0)));
   };
 
   const handleSave = async () => {
@@ -93,9 +96,9 @@ export function ActivityModal({
   return (
     <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
       <View style={styles.overlay}>
-        <View style={styles.sheet}>
+        <ScrollView style={styles.sheet} keyboardShouldPersistTaps="handled" contentContainerStyle={{padding: 20, paddingBottom: 34}}>
           <View style={styles.header}>
-            <Text style={styles.title}>🏃 Actividad y Ejercicio</Text>
+            <Text style={styles.title}>Actividad</Text>
             <TouchableOpacity
               onPress={onClose}
               style={styles.closeBtn}
@@ -107,11 +110,29 @@ export function ActivityModal({
           </View>
 
           <Text style={styles.subtitle}>
-            Elige un deporte para estimar según tu peso ({profileWeight ? `${profileWeight} kg` : "70 kg"}) o ingresa los datos de tu reloj.
+            {dateLabel} · Estimación con {profileWeight ? `${profileWeight} kg` : "70 kg de referencia"}. El ejercicio no aumenta tus metas de comida.
           </Text>
 
-          {/* Calculadora rápida por deporte */}
-          <Text style={styles.sectionSmallLabel}>ESTIMAR RÁPIDO POR DEPORTE</Text>
+          {(currentBurned > 0 || currentSteps > 0) && (
+            <>
+              <Text style={styles.label}>Registrado · {currentBurned} kcal y {currentSteps} pasos</Text>
+              <View style={styles.durationsRow}>
+                {[true, false].map(add => (
+                  <TouchableOpacity key={String(add)} accessibilityRole="button" accessibilityState={{selected: add === append}}
+                    style={[styles.durationPill, add === append && styles.durationPillActive]}
+                    onPress={() => {
+                      setAppend(add);
+                      setCals(String(currentBurned));
+                      setSteps(String(currentSteps));
+                      setSelectedPreset(null);
+                    }}>
+                    <Text style={[styles.durationText, add === append && styles.durationTextActive]}>{add ? "Sumar sesión" : "Reemplazar total"}</Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+            </>
+          )}
+          <Text style={styles.sectionSmallLabel}>ESTIMAR POR DEPORTE</Text>
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
@@ -150,6 +171,8 @@ export function ActivityModal({
                 return (
                   <TouchableOpacity
                     key={min}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: active }}
                     style={[
                       styles.durationPill,
                       active && styles.durationPillActive,
@@ -171,14 +194,17 @@ export function ActivityModal({
             </View>
           )}
 
-          {/* Entrada de Calorías Quemadas */}
+          {(currentBurned > 0 || currentSteps > 0) && <Text style={styles.subtitle}>
+            {append ? "Elige un deporte para sumarlo al registro. " : ""}Los campos manuales indican el total del día.
+          </Text>}
           <View style={styles.inputGroup}>
-            <Text style={styles.label}>Calorías activas quemadas (kcal)</Text>
+            <Text style={styles.label}>Total del día · calorías activas (kcal)</Text>
             <TextInput
               style={styles.input}
               keyboardType="numeric"
+              accessibilityLabel="Calorías activas del día"
               value={cals}
-              onChangeText={setCals}
+              onChangeText={value => { setCals(value); setSelectedPreset(null); }}
               placeholder="350"
               placeholderTextColor={colors.textMuted}
             />
@@ -186,12 +212,13 @@ export function ActivityModal({
 
           {/* Entrada de Pasos */}
           <View style={styles.inputGroup}>
-            <Text style={styles.label}>Pasos caminados hoy</Text>
+            <Text style={styles.label}>Total del día · pasos</Text>
             <TextInput
               style={styles.input}
               keyboardType="numeric"
+              accessibilityLabel="Pasos del día"
               value={steps}
-              onChangeText={setSteps}
+              onChangeText={value => { setSteps(value); setSelectedPreset(null); }}
               placeholder="7500"
               placeholderTextColor={colors.textMuted}
             />
@@ -206,10 +233,10 @@ export function ActivityModal({
             {saving ? (
               <ActivityIndicator color="#FFFFFF" />
             ) : (
-              <Text style={styles.saveBtnText}>Guardar Actividad</Text>
+              <Text style={styles.saveBtnText}>Guardar total</Text>
             )}
           </TouchableOpacity>
-        </View>
+        </ScrollView>
       </View>
     </Modal>
   );
@@ -227,7 +254,7 @@ const styles = StyleSheet.create({
     borderTopRightRadius: 28,
     borderWidth: 1,
     borderColor: colors.cardBorder,
-    padding: 24,
+    flexGrow: 0, maxHeight: "92%", width: "100%", maxWidth: 560, alignSelf: "center",
   },
   header: {
     flexDirection: "row",
@@ -274,7 +301,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
-    minHeight: 40,
+    minHeight: 44,
     paddingHorizontal: 12,
     paddingVertical: 8,
     borderRadius: 12,
@@ -305,7 +332,7 @@ const styles = StyleSheet.create({
   },
   durationPill: {
     flex: 1,
-    minHeight: 36,
+    minHeight: 44,
     alignItems: "center",
     justifyContent: "center",
     borderRadius: 10,

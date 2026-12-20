@@ -55,6 +55,7 @@ export function useWaterTracker(selectedDate: Date = new Date()) {
   };
 
   const addWaterMutation = useMutation({
+    networkMode: "always",
     mutationFn: async (amountMl: number) => {
       if (!user) throw new Error("No hay usuario autenticado");
       if (!Number.isInteger(amountMl) || amountMl < 1 || amountMl > 5000) {
@@ -71,7 +72,7 @@ export function useWaterTracker(selectedDate: Date = new Date()) {
       const enqueue = async () => {
         const session = await supabase.auth.getSession();
         const token = session.data.session?.access_token;
-        if (!token) throw new Error("Vuelve a iniciar sesión.");
+        if (!token || session.data.session?.user.id !== entry.user_id) throw new Error("Vuelve a iniciar sesión.");
         await enqueueMutation(buildWaterMutation({
           id: entry.id,
           accessToken: token,
@@ -79,9 +80,9 @@ export function useWaterTracker(selectedDate: Date = new Date()) {
           amountMl,
           loggedAt: new Date(entry.logged_at),
         }));
-        await requestBackgroundSync();
+        void requestBackgroundSync();
         useOfflineStore.getState().incrementPendingSync();
-        return entry;
+        return { ...entry, offline: true };
       };
 
       if (typeof navigator !== "undefined" && navigator.onLine === false) return enqueue();
@@ -94,7 +95,7 @@ export function useWaterTracker(selectedDate: Date = new Date()) {
         throw err;
       }
     },
-    onSuccess: (entry) => refreshWater(getDateKey(new Date(entry.logged_at))),
+    onSuccess: (entry) => { if (!("offline" in entry)) return refreshWater(getDateKey(new Date(entry.logged_at))); },
   });
 
   const latestLog = waterQuery.data?.logs[0];

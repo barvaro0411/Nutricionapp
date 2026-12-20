@@ -1,132 +1,92 @@
 import { create } from "zustand";
 import { Platform } from "react-native";
 import {
-  getQueuedMutations,
+  sessionQueue,
+  QueueSession,
   removeQueuedMutation,
   updateQueuedMutation,
-  requestBackgroundSync,
 } from "./offlineQueueStore";
 
 interface OfflineState {
   isOffline: boolean;
   pendingSyncCount: number;
   setIsOffline: (offline: boolean) => void;
-  setPendingSyncCount: (count: number) => void;
+  owner: string | null;
   incrementPendingSync: () => void;
-  decrementPendingSync: () => void;
-  resetPendingSync: () => void;
+  resetPendingSync: (owner?: string) => void;
 }
 
 export const useOfflineStore = create<OfflineState>((set) => ({
   isOffline: false,
   pendingSyncCount: 0,
   setIsOffline: (isOffline) => set({ isOffline }),
-  setPendingSyncCount: (pendingSyncCount) => set({ pendingSyncCount }),
+  owner: null,
   incrementPendingSync: () =>
     set((state) => ({ pendingSyncCount: state.pendingSyncCount + 1 })),
-  decrementPendingSync: () =>
-    set((state) => ({
-      pendingSyncCount: Math.max(0, state.pendingSyncCount - 1),
-    })),
-  resetPendingSync: () => set({ pendingSyncCount: 0 }),
+  resetPendingSync: (owner) => set({ owner: owner ?? null, pendingSyncCount: 0 }),
 }));
 
 /**
  * Actualiza el contador de mutaciones pendientes desde el almacén persistente
  */
-export async function refreshPendingSyncCount(): Promise<number> {
-  try {
-    const mutations = await getQueuedMutations();
-    useOfflineStore.getState().setPendingSyncCount(mutations.length);
-    return mutations.length;
-  } catch {
-    return 0;
+export async function refreshPendingSyncCount(session: QueueSession) {
+  const count = (await sessionQueue(session)).length;
+  if (useOfflineStore.getState().owner === session.user.id) {
+    useOfflineStore.setState({ pendingSyncCount: count });
   }
+  return count;
 }
 
-/**
- * Procesa manualmente la cola en primer plano si Background Sync no está disponible
- */
-export async function syncOfflineQueueNow(): Promise<{ success: boolean; syncedCount: number }> {
-  try {
-    // Si Service Worker está disponible, pedirle que ejecute la sincronización
-    if (
-      typeof navigator !== "undefined" &&
-      "serviceWorker" in navigator &&
-      navigator.serviceWorker.controller
-    ) {
-      navigator.serviceWorker.controller.postMessage({ type: "TRIGGER_OFFLINE_SYNC" });
-      await requestBackgroundSync();
-    }
-
-    const mutations = await getQueuedMutations();
-    if (!mutations.length) {
-      useOfflineStore.getState().setPendingSyncCount(0);
-      return { success: true, syncedCount: 0 };
-    }
-
-    let syncedCount = 0;
-    for (const mutation of mutations) {
-      try {
-        const response = await fetch(mutation.url, {
-          method: mutation.method,
-          headers: mutation.headers,
-          body: JSON.stringify(mutation.body),
+async function replay(session: QueueSession) {
+  let syncedCount = 0;
+  for (const mutation of await sessionQueue(session)) {
+    try {
+      // La credencial nueva solo se usa en memoria y para este usuario.
+      const response = await fetch(mutation.url, {
+        method: mutation.method,
+        headers: { ...mutation.headers, Authorization: `Bearer ${session.access_token}` },
+        body: JSON.stringify(mutation.body),
+      });
+      if (response.ok) {
+        await removeQueuedMutation(mutation.id);
+        syncedCount++;
+      } else {
+        await updateQueuedMutation({
+          ...mutation, attempts: mutation.attempts + 1, lastAttemptAt: Date.now(), error: String(response.status),
         });
-
-        if (response.ok) {
-          await removeQueuedMutation(mutation.id);
-          syncedCount++;
-        } else if (response.status === 401 || response.status === 408 || response.status === 429) {
-          // Token expirado o limitación: conservar en la cola
-          mutation.attempts = (mutation.attempts || 0) + 1;
-          mutation.lastAttemptAt = Date.now();
-          await updateQueuedMutation(mutation);
-        } else if (response.status >= 400 && response.status < 500) {
-          // Error 4xx irrecuperable: descartar para no atascar la cola
-          await removeQueuedMutation(mutation.id);
-        } else {
-          // Error 5xx temporal: reintentar luego
-          mutation.attempts = (mutation.attempts || 0) + 1;
-          mutation.lastAttemptAt = Date.now();
-          await updateQueuedMutation(mutation);
-        }
-      } catch {
-        // Red caída: detener iteración
-        break;
+        if (response.status === 401 || response.status === 429) break;
       }
+    } catch {
+      break;
     }
-
-    await refreshPendingSyncCount();
-    return { success: true, syncedCount };
-  } catch {
-    return { success: false, syncedCount: 0 };
   }
+  const pending = await refreshPendingSyncCount(session);
+  return { success: !pending, syncedCount };
 }
 
-/**
- * Escucha avisos del Service Worker cuando finaliza un Background Sync
- */
-export function listenToServiceWorkerSync(onSyncComplete: (count: number) => void): () => void {
-  if (
-    typeof navigator === "undefined" ||
-    !("serviceWorker" in navigator)
-  ) {
-    return () => {};
-  }
+const activeSyncs = new Map<string, ReturnType<typeof replay>>();
 
+export function syncOfflineQueueNow(session: QueueSession) {
+  const id = session.user.id;
+  const active = activeSyncs.get(id);
+  if (active) return active;
+  const task = replay(session)
+    .catch(() => ({ success: false, syncedCount: 0 }))
+    .finally(() => activeSyncs.delete(id));
+  activeSyncs.set(id, task);
+  return task;
+}
+
+export function listenToServiceWorkerSync(session: QueueSession, onComplete: (count: number) => void) {
+  if (typeof navigator === "undefined" || !navigator.serviceWorker) return () => {};
   const handler = (event: MessageEvent) => {
-    if (event.data && event.data.type === "NUTRICION_SYNC_COMPLETE") {
-      const count = Number(event.data.count) || 0;
-      void refreshPendingSyncCount();
-      onSyncComplete(count);
-    }
+    if (event.data?.type !== "NUTRICION_SYNC_COMPLETE") return;
+    const count = Number(event.data.counts?.[session.user.id]) || 0;
+    void refreshPendingSyncCount(session);
+    if (count) onComplete(count);
   };
-
   navigator.serviceWorker.addEventListener("message", handler);
-  return () => {
-    navigator.serviceWorker.removeEventListener("message", handler);
-  };
+  return () => navigator.serviceWorker.removeEventListener("message", handler);
 }
 
 /**

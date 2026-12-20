@@ -34,12 +34,15 @@ import {
 } from "@/hooks/usePersonalPlan";
 import { buildLocalMasterPlanTemplate } from "@/services/personalPlanTemplate";
 import { useAuthStore } from "@/stores/useAuthStore";
-import { DIETARY_RESTRICTION_LABELS } from "@/types/profile";
+import { parseDecimal } from "@/utils/dates";
+import { withStandardGoals } from "@/utils/planGoals";
+import { DIETARY_RESTRICTION_LABELS, GoalsSchema } from "@/types/profile";
 import { showAlert, showToast } from "@/utils/alerts";
 import {
   clampPlanInteger,
   formatWeekdaysLabel,
   getMatchDayWeekdays,
+  standardDaysLabel,
   WEEKDAY_OPTIONS,
 } from "@/utils/personalPlan";
 
@@ -87,16 +90,18 @@ export function MasterPlanBuilderModal({
   const [equipment, setEquipment] = useState<"gym" | "home_dumbbells" | "bodyweight">("gym");
   const [mealsPerDay, setMealsPerDay] = useState(4);
   const [targetWeightText, setTargetWeightText] = useState("");
-  const [includeSupplements, setIncludeSupplements] = useState(true);
+  const [includeSupplements, setIncludeSupplements] = useState(false);
   const [customNotes, setCustomNotes] = useState("");
   const [syncGoals, setSyncGoals] = useState(true);
   const [consentVisible, setConsentVisible] = useState(false);
 
+  const originalGoals = React.useRef(existingPlan?.dailyGoals.standard);
   const [draftPlan, setDraftPlan] = useState<MasterPlanData | null>(null);
   const [newHabitText, setNewHabitText] = useState("");
 
   useEffect(() => {
     if (!visible) return;
+    originalGoals.current = existingPlan?.dailyGoals.standard;
     const initialWeekdays = existingPlan ? getMatchDayWeekdays(existingPlan) : [];
     setMatchDayWeekdays(initialWeekdays);
     setTrainingDays(4);
@@ -104,10 +109,9 @@ export function MasterPlanBuilderModal({
     const weightRef =
       existingPlan?.user.targetWeightKg ??
       profile?.target_weight_kg ??
-      profile?.current_weight_kg ??
       "";
     setTargetWeightText(weightRef ? String(weightRef) : "");
-    setIncludeSupplements(existingPlan ? existingPlan.supplements.length > 0 : true);
+    setIncludeSupplements(existingPlan ? existingPlan.supplements.length > 0 : false);
     setCustomNotes("");
     setSyncGoals(true);
     setNewHabitText("");
@@ -134,51 +138,60 @@ export function MasterPlanBuilderModal({
     );
   };
 
-  const handleRebuildTemplate = () => {
-    const parsedTarget = Number(targetWeightText.replace(",", "."));
-    const created = buildLocalMasterPlanTemplate({
-      fullName: profile?.full_name,
-      gender: profile?.gender,
-      age: profile?.age,
-      heightCm: profile?.height_cm,
-      weightKg: profile?.current_weight_kg,
-      targetWeightKg: Number.isFinite(parsedTarget) && parsedTarget >= 30 ? parsedTarget : undefined,
-      activityLevel: profile?.activity_level,
-      objective: profile?.objective,
-      matchDayWeekdays,
-      trainingDaysPerWeek: trainingDays,
-      trainingFocus,
-      mealsPerDay,
-      includeSupplements,
-    });
-    setDraftPlan(created);
-    setMode("manual");
+  const readTarget = () => {
+    if (!targetWeightText.trim()) return undefined;
+    const weight = parseDecimal(targetWeightText);
+    if (!Number.isFinite(weight) || weight < 30 || weight > 300) {
+      showAlert("Revisa el peso objetivo", "Ingresa un peso entre 30 y 300 kg o deja el campo en blanco.");
+      return null;
+    }
+    return weight;
   };
 
-  const ensureDraft = (): MasterPlanData => {
-    if (draftPlan) return draftPlan;
-    const parsedTarget = Number(targetWeightText.replace(",", "."));
-    const created = buildLocalMasterPlanTemplate({
-      fullName: profile?.full_name,
-      gender: profile?.gender,
-      age: profile?.age,
-      heightCm: profile?.height_cm,
-      weightKg: profile?.current_weight_kg,
-      targetWeightKg: Number.isFinite(parsedTarget) && parsedTarget >= 30 ? parsedTarget : undefined,
-      activityLevel: profile?.activity_level,
-      objective: profile?.objective,
-      matchDayWeekdays,
-      trainingDaysPerWeek: trainingDays,
-      trainingFocus,
-      mealsPerDay,
-      includeSupplements,
-    });
-    setDraftPlan(created);
-    return created;
+  const createDraft = (): MasterPlanData | null => {
+    if (!profile?.age || !profile.height_cm || !profile.current_weight_kg || !profile.gender ||
+        !profile.activity_level || !profile.objective) {
+      showAlert("Completa tu perfil", "Revisa tus medidas, actividad y objetivo antes de crear un plan.");
+      return null;
+    }
+    try {
+      const parsedTarget = readTarget();
+      if (parsedTarget === null) return null;
+      const created = buildLocalMasterPlanTemplate({
+        fullName: profile?.full_name,
+        gender: profile?.gender,
+        age: profile?.age,
+        heightCm: profile?.height_cm,
+        weightKg: profile?.current_weight_kg,
+        targetWeightKg: parsedTarget,
+        activityLevel: profile?.activity_level,
+        objective: profile?.objective,
+        matchDayWeekdays,
+        trainingDaysPerWeek: trainingDays,
+        trainingFocus,
+        mealsPerDay,
+        includeSupplements,
+      });
+      if (!GoalsSchema.safeParse(created.dailyGoals.standard).success) {
+        throw new Error("La estimación está fuera del rango admitido. Revisa tus datos con un profesional.");
+      }
+      originalGoals.current = created.dailyGoals.standard;
+      setDraftPlan(created);
+      return created;
+    } catch (error) {
+      showAlert("Revisa tus datos", error instanceof Error ? error.message : "No pudimos calcular el plan.");
+      return null;
+    }
   };
+
+  const handleRebuildTemplate = () => {
+    if (createDraft()) setMode("manual");
+  };
+  const ensureDraft = () => draftPlan ?? createDraft();
 
   const executeAiGeneration = async () => {
-    const parsedTarget = Number(targetWeightText.replace(",", "."));
+    const parsedTarget = readTarget();
+    if (parsedTarget === null) return;
     try {
       const result = await generateMutation.mutateAsync({
         matchDayWeekdays,
@@ -186,13 +199,11 @@ export function MasterPlanBuilderModal({
         trainingFocus,
         equipment,
         mealsPerDay,
-        targetWeightKg:
-          Number.isFinite(parsedTarget) && parsedTarget >= 30 && parsedTarget <= 300
-            ? parsedTarget
-            : undefined,
+        targetWeightKg: parsedTarget,
         includeSupplements,
         ...(customNotes.trim() ? { customNotes: customNotes.trim() } : {}),
       });
+      originalGoals.current = result.plan.dailyGoals.standard;
       setDraftPlan(result.plan);
       setMode("manual");
       showToast({
@@ -221,9 +232,11 @@ export function MasterPlanBuilderModal({
     field: "calories" | "proteinG" | "carbsG" | "fatG",
     raw: string,
   ) => {
-    const num = Number(raw.replace(/[^0-9]/g, ""));
+    if (!/^\d*$/.test(raw.trim())) return;
+    const num = Number(raw);
     if (!Number.isFinite(num)) return;
     const current = ensureDraft();
+    if (!current) return;
     setDraftPlan({
       ...current,
       dailyGoals: {
@@ -240,9 +253,11 @@ export function MasterPlanBuilderModal({
     field: "calories" | "proteinG" | "carbsG" | "fatG",
     raw: string,
   ) => {
-    const num = Number(raw.replace(/[^0-9]/g, ""));
+    if (!/^\d*$/.test(raw.trim())) return;
+    const num = Number(raw);
     if (!Number.isFinite(num)) return;
     const current = ensureDraft();
+    if (!current) return;
     setDraftPlan({
       ...current,
       dailyGoals: {
@@ -257,6 +272,7 @@ export function MasterPlanBuilderModal({
 
   const updateDraftWeekdays = (weekday: number) => {
     const current = ensureDraft();
+    if (!current) return;
     const prev = getMatchDayWeekdays(current);
     const next = prev.includes(weekday)
       ? prev.filter((d) => d !== weekday)
@@ -279,6 +295,7 @@ export function MasterPlanBuilderModal({
     const clean = newHabitText.trim();
     if (clean.length < 2) return;
     const current = ensureDraft();
+    if (!current) return;
     if (current.dailyChecklist.some((h) => h.toLowerCase() === clean.toLowerCase())) {
       setNewHabitText("");
       return;
@@ -292,6 +309,7 @@ export function MasterPlanBuilderModal({
 
   const handleRemoveHabit = (idx: number) => {
     const current = ensureDraft();
+    if (!current) return;
     setDraftPlan({
       ...current,
       dailyChecklist: current.dailyChecklist.filter((_, i) => i !== idx),
@@ -300,28 +318,27 @@ export function MasterPlanBuilderModal({
 
   const handleSave = async () => {
     const base = ensureDraft();
-    const finalPlan: MasterPlanData = {
+    if (!base) return;
+    const { standard, matchDay } = base.dailyGoals;
+    if (!GoalsSchema.safeParse(standard).success || (matchDayWeekdays.length && !GoalsSchema.safeParse(matchDay).success)) {
+      showAlert("Revisa las metas", "Usa 1200–8000 kcal, 20–400 g de proteína, 20–1600 g de carbohidratos y 15–300 g de grasas.");
+      return;
+    }
+    const finalPlan = withStandardGoals({
       ...base,
       dailyGoals: {
         ...base.dailyGoals,
-        standard: {
-          ...base.dailyGoals.standard,
-          calories: clampPlanInteger(base.dailyGoals.standard.calories, 800, 8000),
-          proteinG: clampPlanInteger(base.dailyGoals.standard.proteinG, 10, 400),
-          carbsG: clampPlanInteger(base.dailyGoals.standard.carbsG, 10, 1600),
-          fatG: clampPlanInteger(base.dailyGoals.standard.fatG, 5, 300),
-        },
+        standard: { ...standard, days: standardDaysLabel(matchDayWeekdays) },
         matchDay: {
-          ...base.dailyGoals.matchDay,
+          ...matchDay,
           weekdays: matchDayWeekdays,
           days: formatWeekdaysLabel(matchDayWeekdays),
-          calories: clampPlanInteger(base.dailyGoals.matchDay.calories, 800, 8000),
-          proteinG: clampPlanInteger(base.dailyGoals.matchDay.proteinG, 10, 400),
-          carbsG: clampPlanInteger(base.dailyGoals.matchDay.carbsG, 10, 1600),
-          fatG: clampPlanInteger(base.dailyGoals.matchDay.fatG, 5, 300),
+          caloriesRange: matchDay.calories + " kcal",
+          carbsRange: matchDay.carbsG + " g",
+          fatRange: matchDay.fatG + " g",
         },
       },
-    };
+    }, standard, originalGoals.current);
 
     try {
       const saved = await saveMutation.mutateAsync({ plan: finalPlan, syncGoals });
@@ -329,7 +346,7 @@ export function MasterPlanBuilderModal({
         type: "success",
         title: "Plan Maestro activado",
         message: syncGoals
-          ? "Metas del Home sincronizadas con tu plan."
+          ? "Metas del diario sincronizadas con tu plan."
           : "Tu plan fue guardado correctamente.",
       });
       onSaved?.(saved);
@@ -422,8 +439,7 @@ export function MasterPlanBuilderModal({
               <TouchableOpacity
                 style={[styles.modeTab, mode === "manual" && styles.modeTabActive]}
                 onPress={() => {
-                  ensureDraft();
-                  setMode("manual");
+                  if (ensureDraft()) setMode("manual");
                 }}
               >
                 <Sliders
@@ -554,8 +570,8 @@ export function MasterPlanBuilderModal({
                     style={styles.input}
                     value={targetWeightText}
                     onChangeText={setTargetWeightText}
-                    keyboardType="numeric"
-                    placeholder="Ej. 74"
+                    keyboardType="decimal-pad"
+                    placeholder="Peso actual como referencia"
                     placeholderTextColor={colors.textMuted}
                   />
 

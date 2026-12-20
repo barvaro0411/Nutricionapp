@@ -62,6 +62,7 @@ const MEAL_LABELS: Record<MealType, string> = {
 
 export function buildMenuAssistantPrompt(params: {
   venue: MenuVenueType;
+  day?: string;
   mealType: MealType;
   menuText: string;
   remainingCalories: number;
@@ -81,7 +82,7 @@ export function buildMenuAssistantPrompt(params: {
 
   return [
     `Ayúdame a elegir qué pedir para mi ${mealLabel} en ${venueLabel}.`,
-    `Presupuesto restante hoy: ${Math.max(0, Math.round(params.remainingCalories))} kcal, ${Math.max(0, Math.round(params.remainingProtein))} g proteína, ${Math.max(0, Math.round(params.remainingCarbs))} g carbos, ${Math.max(0, Math.round(params.remainingFat))} g grasas.`,
+    `Presupuesto restante ${params.day ? "del " + params.day + " (usa este saldo para la consulta)" : "hoy"}: ${Math.max(0, Math.round(params.remainingCalories))} kcal, ${Math.max(0, Math.round(params.remainingProtein))} g proteína, ${Math.max(0, Math.round(params.remainingCarbs))} g carbos, ${Math.max(0, Math.round(params.remainingFat))} g grasas.`,
     prefs.length ? `Preferencia actual: ${prefs.join(" y ")}.` : "",
     `Opciones de la carta o pizarra:\n${cleanedMenu}`,
     `Elige las 2 mejores opciones de ESA lista, ordenadas de mejor a segunda, indica por qué calzan con mis macros y da 1 ajuste práctico al pedir (ej. salsa aparte o cambiar acompañamiento). Incluye al final la tarjeta <!--coach-action:...--> para la opción #1 con mealType "${params.mealType}".`,

@@ -19,8 +19,8 @@ export const EXERCISE_PRESETS: ExercisePreset[] = [
 export const EXERCISE_DURATIONS = [20, 30, 45, 60, 90] as const;
 
 /**
- * Estima calorías activas quemadas con la ecuación estándar ACSM/Compendium:
- * kcal = (MET * 3.5 * peso_kg / 200) * minutos
+ * Estima calorías activas quemadas con la diferencia respecto al gasto en reposo (1 MET).
+ * kcal = ((MET - 1) * 3.5 * peso_kg / 200) * minutos
  */
 export function estimateExerciseBurn(params: {
   presetId: ExercisePresetId;
@@ -41,7 +41,7 @@ export function estimateExerciseBurn(params: {
       ? Math.min(600, params.durationMinutes)
       : 30;
 
-  const calories = Math.round(((preset.met * 3.5 * safeWeight) / 200) * safeMinutes);
+  const calories = Math.round((((preset.met - 1) * 3.5 * safeWeight) / 200) * safeMinutes);
   const estimatedSteps = Math.round(preset.stepsPerMin * safeMinutes);
 
   return { calories, estimatedSteps };

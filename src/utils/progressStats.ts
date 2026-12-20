@@ -45,6 +45,13 @@ export function progressDateKeys(period: ProgressPeriod, endDate = getDateKey())
   return Array.from({ length: period }, (_, index) => shiftDateKey(endDate, 1 - period + index));
 }
 
+export function comparisonDates(period: ProgressPeriod, endDate = getDateKey()) {
+  const current = progressDateKeys(period, endDate);
+  // Una semana en curso se compara con los mismos días de la semana anterior.
+  const offset = period === "week" ? 7 : period;
+  return { current, previous: current.map(date => shiftDateKey(date, -offset)) };
+}
+
 export function buildProgressStats(rows: DailyTotalsRow[], dates: string[]): WeeklyStats {
   const byDate = new Map(rows.map(row => [row.log_date, row]));
   const number = (value: number | string | null | undefined) => {

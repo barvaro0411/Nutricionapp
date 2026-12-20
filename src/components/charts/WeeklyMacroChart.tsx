@@ -31,6 +31,7 @@ interface Props {
   days: DayStat[];
   metric: ProgressMetric;
   target?: number;
+  targetsByDate?: Record<string, Record<ProgressMetric, number>>;
   color: string;
   unit: string;
   selectedDate: string;
@@ -48,6 +49,7 @@ export function WeeklyMacroChart({
   days,
   metric,
   target,
+  targetsByDate,
   color,
   unit,
   selectedDate,
@@ -61,8 +63,8 @@ export function WeeklyMacroChart({
   const compactMode = days.length > 7;
 
   const insights = useMemo(
-    () => computeMetricTrendInsights(days, metric, target),
-    [days, metric, target]
+    () => computeMetricTrendInsights(days, metric, target, targetsByDate),
+    [days, metric, target, targetsByDate]
   );
 
   const maxVal = useMemo(() => {
@@ -157,7 +159,7 @@ export function WeeklyMacroChart({
 
           {hasTarget && (
             <View style={styles.insightPill}>
-              <Text style={styles.insightPillLabel}>EN META</Text>
+              <Text style={styles.insightPillLabel}>{metric === "protein" ? "≥85 %" : "80–112 %"}</Text>
               <View style={styles.insightPillValueRow}>
                 <CheckCircle2 size={13} color={colors.primary} />
                 <Text style={styles.insightPillValue}>
@@ -238,7 +240,7 @@ export function WeeklyMacroChart({
                 <View style={styles.targetDashedBar} />
                 <View style={styles.targetTag}>
                   <Text style={styles.targetTagText}>
-                    Meta {Math.round(target)} {unit}
+                    Media objetivo {Math.round(target)} {unit}
                   </Text>
                 </View>
               </View>
@@ -247,7 +249,7 @@ export function WeeklyMacroChart({
             <View style={styles.chartArea}>
               {days.map((day) => {
                 const selected = day.date === selectedDate;
-                const onTarget = isDayOnMetricTarget(day[metric], metric, target);
+                const onTarget = isDayOnMetricTarget(day[metric], metric, targetsByDate?.[day.date]?.[metric] ?? target);
                 const pctHeight =
                   day[metric] > 0
                     ? Math.max((day[metric] / maxVal) * 100, 3)
@@ -495,14 +497,14 @@ export function WeeklyMacroChart({
           <View style={styles.legendItem}>
             <View style={styles.line} />
             <Text style={styles.help}>
-              Meta diaria: {Math.round(target)} {unit}
+              Meta media de {Math.round(target)} {unit}
             </Text>
           </View>
         )}
         {hasTarget && chartMode === "bars" && (
           <View style={styles.legendItem}>
             <View style={[styles.dot, { backgroundColor: colors.primary }]} />
-            <Text style={styles.help}>Día en meta</Text>
+            <Text style={styles.help}>{metric === "protein" ? "≥85 % de la meta del día" : "80–112 % de la meta del día"}</Text>
           </View>
         )}
       </View>

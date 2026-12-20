@@ -13,7 +13,7 @@ describe("estimateExerciseBurn", () => {
       weightKg: 80,
     });
 
-    expect(light.calories).toBe(Math.round(((8.3 * 3.5 * 60) / 200) * 30));
+    expect(light.calories).toBe(Math.round(((7.3 * 3.5 * 60) / 200) * 30));
     expect(heavy.calories).toBeGreaterThan(light.calories * 2);
     expect(light.estimatedSteps).toBe(4650);
   });
@@ -25,7 +25,7 @@ describe("estimateExerciseBurn", () => {
       weightKg: null,
     });
 
-    expect(bike.calories).toBe(Math.round(((6.8 * 3.5 * 70) / 200) * 30));
+    expect(bike.calories).toBe(Math.round(((5.8 * 3.5 * 70) / 200) * 30));
     expect(bike.estimatedSteps).toBe(0);
   });
 });

@@ -1,5 +1,5 @@
 import { invalidateMealQueries } from "@/utils/invalidateMealQueries";
-import React, { useMemo, useRef, useState } from "react";
+import React, { useRef, useState } from "react";
 import {
   ActivityIndicator,
   Platform,
@@ -24,7 +24,7 @@ import { colors, layout, shadows } from "@/constants/colors";
 import { PageBackHeader } from "@/components/common/AppUI";
 import { AiConsentModal } from "@/components/common/AiConsentModal";
 import { CoachMessageContent } from "@/components/coach/CoachMessageContent";
-import { useActivitySync } from "@/hooks/useActivitySync";
+import { dateForMealRoute, getDateKey, loggedAtForDate } from "@/utils/dates";
 import { useAiConsent } from "@/hooks/useAiConsent";
 import { useCoachChat } from "@/hooks/useCoachChat";
 import { useDailyNutrition } from "@/hooks/useDailyNutrition";
@@ -50,13 +50,15 @@ export default function MenuAssistantScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const queryClient = useQueryClient();
-  const { suggestedMealType } = useLocalSearchParams<{
+  const { suggestedMealType, date } = useLocalSearchParams<{
     suggestedMealType?: MealType;
+    date?: string;
   }>();
   const user = useAuthStore((s) => s.user);
 
-  const { data: dailyNutrition, isLoading: isLoadingNutrition } = useDailyNutrition();
-  const { burnedCalories } = useActivitySync();
+  const selectedDate = dateForMealRoute(date);
+  const dateKey = getDateKey(selectedDate);
+  const { data: dailyNutrition, isLoading: isLoadingNutrition } = useDailyNutrition(selectedDate);
   const { hasConsent, setConsent, isUpdating } = useAiConsent();
   const { sendMessage, isSending } = useCoachChat();
 
@@ -78,23 +80,12 @@ export default function MenuAssistantScreen() {
   const [isListening, setIsListening] = useState(false);
   const recognitionRef = useRef<any>(null);
 
-  const remaining = useMemo(() => {
-    const goalCal = dailyNutrition?.goal.calories ?? 2000;
-    const goalProt = dailyNutrition?.goal.protein_g ?? 130;
-    const goalCarbs = dailyNutrition?.goal.carbs_g ?? 200;
-    const goalFat = dailyNutrition?.goal.fat_g ?? 60;
-
-    return {
-      calories: Math.max(0, goalCal + burnedCalories - (dailyNutrition?.consumed.calories || 0)),
-      protein: Math.max(0, goalProt - (dailyNutrition?.consumed.protein || 0)),
-      carbs: Math.max(0, goalCarbs - (dailyNutrition?.consumed.carbs || 0)),
-      fat: Math.max(0, goalFat - (dailyNutrition?.consumed.fat || 0)),
-    };
-  }, [dailyNutrition, burnedCalories]);
+  const remaining = dailyNutrition?.remaining;
 
   const activeVenue = MENU_VENUES.find((v) => v.id === venue) || MENU_VENUES[0];
 
   const runAnalysis = async () => {
+    if (!remaining) return;
     if (!menuText.trim()) {
       showAlert(
         "Carta o menú vacío",
@@ -113,6 +104,7 @@ export default function MenuAssistantScreen() {
 
     const prompt = buildMenuAssistantPrompt({
       venue,
+      day: dateKey === getDateKey() ? undefined : dateKey,
       mealType,
       menuText,
       remainingCalories: remaining.calories,
@@ -198,6 +190,7 @@ export default function MenuAssistantScreen() {
       const saved = await saveMealToDatabase({
         userId: user.id,
         mealType: action.mealType,
+        loggedAt: new Date(loggedAtForDate(selectedDate)),
         imagePath: null,
         items: action.items.map((it) => ({
           food: it.food,
@@ -284,7 +277,7 @@ export default function MenuAssistantScreen() {
               <Text style={styles.budgetHeadline}>
                 {isLoadingNutrition && !dailyNutrition
                   ? "Calculando tus metas disponibles..."
-                  : `${Math.round(remaining.calories).toLocaleString("es-CL")} kcal · ${Math.round(remaining.protein)} g proteína disponibles`}
+                  : !remaining ? "No se pudo cargar el saldo de este día" : `${dateKey === getDateKey() ? "" : dateKey + " · "}${Math.round(remaining.calories).toLocaleString("es-CL")} kcal · ${Math.round(remaining.protein)} g proteína disponibles`}
               </Text>
             </View>
           </View>
@@ -407,10 +400,10 @@ export default function MenuAssistantScreen() {
         <TouchableOpacity
           style={[
             styles.analyzeBtn,
-            (isSending || (isLoadingNutrition && !dailyNutrition)) && { opacity: 0.7 },
+            (isSending || !remaining) && { opacity: 0.7 },
           ]}
           onPress={() => void runAnalysis()}
-          disabled={isSending || (isLoadingNutrition && !dailyNutrition)}
+          disabled={isSending || !remaining}
           activeOpacity={0.85}
         >
           {isSending ? (

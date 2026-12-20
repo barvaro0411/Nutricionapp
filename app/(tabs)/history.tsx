@@ -3,6 +3,8 @@ import React, { useMemo, useState } from "react";
 import { View, Text, StyleSheet, ScrollView, RefreshControl, ActivityIndicator, Pressable } from "react-native";
 import { useRouter, useLocalSearchParams } from "expo-router";
 import { ArrowUpRight, Download, TrendingUp, PieChart, ChevronRight, ChartNoAxesCombined } from "lucide-react-native";
+import { PeriodComparison } from "@/components/charts/PeriodComparison";
+import { progressTargets } from "@/utils/progressTargets";
 import { ProgressSummary } from "@/components/charts/ProgressSummary";
 import { useChileToday } from "@/hooks/useChileToday";
 import { useWeeklyStats } from "@/hooks/useWeeklyStats";
@@ -64,14 +66,10 @@ export default function HistoryScreen() {
     data?.days.find((day) => day.date === (selectedDate ?? todayKey)) ||
     data?.days[data.days.length - 1];
   const loggedDays = data?.loggedDays || 0;
-  const targets = today
-    ? {
-        calories: today.goal.calories,
-        protein: today.goal.protein_g,
-        carbs: today.goal.carbs_g,
-        fat: today.goal.fat_g,
-      }
-    : undefined;
+  const goals = useMemo(
+    () => progressTargets(data?.days ?? [], today?.weekTargets), [data?.days, today?.weekTargets]
+  );
+  const targets = goals?.mean;
   const orderedDays = [...(data?.days || [])].reverse();
   const visibleDays = showAllDays ? orderedDays : orderedDays.slice(0, 7);
 
@@ -152,6 +150,8 @@ export default function HistoryScreen() {
             />
           )}
 
+          {data && <PeriodComparison current={data} previous={data.previous} />}
+
           <Pressable accessibilityRole="button" accessibilityLabel="Composición corporal"
             onPress={() => router.push("/composition")} style={styles.composition}>
             <ChartNoAxesCombined size={21} color={colors.primary} />
@@ -162,7 +162,7 @@ export default function HistoryScreen() {
             <ChevronRight size={18} color={colors.primary} />
           </Pressable>
           <DetailSection key={section} initiallyOpen={section === "weight"} title="Peso y evolución" summary={weightStats?.latestWeightKg ? `${weightStats.latestWeightKg} kg · Ver curva o registrar peso` : "Registrar mi peso"}>
-            <WeightTrendCard stats={weightStats} heightCm={profile?.height_cm}
+            <WeightTrendCard stats={weightStats} heightCm={(profile?.age ?? 0) >= 20 ? profile?.height_cm : undefined}
               onLogWeight={logWeight} onUpdateTarget={updateTargetWeight} isSaving={isLoggingWeight} />
           </DetailSection>
           {qualityData && (
@@ -243,6 +243,7 @@ export default function HistoryScreen() {
                 days={data?.days || []}
                 metric={metric}
                 target={targets?.[metric]}
+                targetsByDate={goals?.byDate}
                 color={activeMetric.color}
                 unit={activeMetric.unit}
                 selectedDate={selected?.date || todayKey}
@@ -283,7 +284,7 @@ export default function HistoryScreen() {
                     <View style={styles.selectedMacrosGrid}>
                       {metrics.map((m) => {
                         const val = Math.round(selected[m.key]);
-                        const goal = targets?.[m.key];
+                        const goal = goals?.byDate[selected.date]?.[m.key];
                         const pct = goal && goal > 0 ? Math.round((val / goal) * 100) : null;
                         const active = m.key === metric;
                         return (
@@ -404,7 +405,7 @@ export default function HistoryScreen() {
                   loggedDays === 1
                     ? "el día con comidas"
                     : "los " + loggedDays + " días con comidas"
-                }; comparado con tu meta diaria.`
+                }. Se usa la meta media de esos días según tu plan actual.`
               : "Aún no hay datos para calcular promedios."}
           </Text>
           <View style={styles.averageGrid}>

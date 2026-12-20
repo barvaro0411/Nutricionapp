@@ -1,3 +1,4 @@
+import { showAlert } from "@/utils/alerts";
 import React, { useEffect, useState, Suspense, lazy } from "react";
 import {
   View,
@@ -30,7 +31,6 @@ import {
 import { useMealReviewStore } from "@/stores/useMealReviewStore";
 import { useFavoriteMeals } from "@/hooks/useFavoriteMeals";
 import { useYesterdayMeals } from "@/hooks/useYesterdayMeal";
-import { CHILEAN_CATALOG_METADATA } from "@/constants/chileanPresets";
 import { useAiConsent } from "@/hooks/useAiConsent";
 import { AiConsentModal } from "@/components/common/AiConsentModal";
 import { MealType } from "@/types/meal";
@@ -38,6 +38,7 @@ import { colors, layout, shadows } from "@/constants/colors";
 import { PageHeading } from "@/components/common/AppUI";
 import {
   getDateKey,
+  mealMoment,
   dateForMealRoute,
   loggedAtForDate,
   APP_TIME_ZONE,
@@ -59,14 +60,6 @@ const UsdaSearchModal = lazy(() =>
   }))
 );
 
-function guessChileanMealTypeByHour(): MealType {
-  const hour = new Date().getHours();
-  if (hour >= 5 && hour < 11) return "desayuno";
-  if (hour >= 11 && hour < 16) return "almuerzo";
-  if (hour >= 16 && hour < 19) return "snack";
-  return "cena";
-}
-
 export default function RecordScreen() {
   const router = useRouter();
   const params = useLocalSearchParams<{ mealType?: MealType; date?: string }>();
@@ -74,7 +67,7 @@ export default function RecordScreen() {
   const { hasConsent, setConsent, isUpdating } = useAiConsent();
 
   const [selectedMealType, setSelectedMealType] = useState<MealType>(
-    params.mealType || guessChileanMealTypeByHour()
+    params.mealType || mealMoment()
   );
   const [showTextVoiceModal, setShowTextVoiceModal] = useState(false);
   const [showFavoritesModal, setShowFavoritesModal] = useState(false);
@@ -121,7 +114,7 @@ export default function RecordScreen() {
         contentContainerStyle={styles.content}
       >
         <PageHeading
-          eyebrow="Registrar alimentación"
+          eyebrow="Diario"
           title="Añadir comida"
 
         />
@@ -149,7 +142,7 @@ export default function RecordScreen() {
 
         {/* Paso 1: Momento del día */}
         <View style={styles.section}>
-          <Text style={styles.sectionTitle}>1. Momento del día</Text>
+          <Text style={styles.sectionTitle}>Momento del día</Text>
           <View style={styles.mealTypesRow}>
             {mealTypes.map(({ type, label, Icon }) => {
               const active = selectedMealType === type;
@@ -267,7 +260,7 @@ export default function RecordScreen() {
         ) : null}
 
         {/* Paso 2: Métodos principales de registro */}
-        <Text style={styles.sectionTitle}>2. ¿Cómo quieres registrarlo?</Text>
+        <Text style={styles.sectionTitle}>¿Cómo quieres registrar?</Text>
 
         {/* Buscador principal */}
         <TouchableOpacity
@@ -284,12 +277,7 @@ export default function RecordScreen() {
             <View style={styles.searchTitleWrap}>
               <Text style={styles.searchTitle}>Buscar alimento</Text>
               <Text style={styles.searchDescription}>
-                Catálogo chileno y USDA con porciones claras
-              </Text>
-            </View>
-            <View style={styles.catalogBadge}>
-              <Text style={styles.catalogBadgeText}>
-                {CHILEAN_CATALOG_METADATA.badgeLabel.toUpperCase()}
+                Catálogo chileno y USDA
               </Text>
             </View>
           </View>
@@ -426,8 +414,35 @@ export default function RecordScreen() {
         </View>
 
         {/* Paso 3: Asistentes de decisión y carga manual (jerarquía secundaria clara) */}
-        <Text style={styles.toolsTitle}>Asistentes de compra, menú y manual</Text>
+        <Text style={styles.toolsTitle}>Más opciones</Text>
         <View style={styles.toolsList}>
+          <TouchableOpacity
+            style={styles.toolRow}
+            accessibilityRole="button"
+            accessibilityLabel="Ingresar alimento manualmente"
+            onPress={() => {
+              beginMeal();
+              router.push({ pathname: "/meal/review", params: { manual: "1" } });
+            }}
+            activeOpacity={0.8}
+          >
+            <View
+              style={[
+                styles.toolIcon,
+                { backgroundColor: colors.surfaceMuted },
+              ]}
+            >
+              <PencilLine size={18} color={colors.textSecondary} />
+            </View>
+            <View style={styles.toolCopy}>
+              <Text style={styles.toolRowTitle}>Etiqueta y porción</Text>
+              <Text style={styles.toolRowDesc}>
+                Calcula lo que comiste con los datos por 100 g, 100 ml o porción.
+              </Text>
+            </View>
+            <ChevronRight size={17} color={colors.textMuted} />
+          </TouchableOpacity>
+          <View style={styles.toolDivider} />
           <TouchableOpacity
             style={styles.toolRow}
             accessibilityRole="button"
@@ -435,8 +450,8 @@ export default function RecordScreen() {
             onPress={() => {
               beginMeal();
               router.push({
-                pathname: "/meal/menu-assistant" as any,
-                params: { suggestedMealType: selectedMealType },
+                pathname: "/meal/menu-assistant",
+                params: { suggestedMealType: selectedMealType, date: dateKey },
               });
             }}
             activeOpacity={0.8}
@@ -448,7 +463,7 @@ export default function RecordScreen() {
             </View>
             <View style={styles.toolCopy}>
               <View style={styles.toolTitleRow}>
-                <Text style={styles.toolRowTitle}>¿Qué pido hoy?</Text>
+                <Text style={styles.toolRowTitle}>Elegir del menú</Text>
                 <View
                   style={[styles.miniPill, { backgroundColor: colors.waterLight }]}
                 >
@@ -510,34 +525,6 @@ export default function RecordScreen() {
             <ChevronRight size={17} color={colors.textMuted} />
           </TouchableOpacity>
 
-          <View style={styles.toolDivider} />
-
-          <TouchableOpacity
-            style={styles.toolRow}
-            accessibilityRole="button"
-            accessibilityLabel="Ingresar alimento manualmente"
-            onPress={() => {
-              beginMeal();
-              router.push({ pathname: "/meal/review", params: { manual: "1" } });
-            }}
-            activeOpacity={0.8}
-          >
-            <View
-              style={[
-                styles.toolIcon,
-                { backgroundColor: colors.surfaceMuted },
-              ]}
-            >
-              <PencilLine size={18} color={colors.textSecondary} />
-            </View>
-            <View style={styles.toolCopy}>
-              <Text style={styles.toolRowTitle}>Ingreso manual</Text>
-              <Text style={styles.toolRowDesc}>
-                Escribe gramos, calorías y macros directamente
-              </Text>
-            </View>
-            <ChevronRight size={17} color={colors.textMuted} />
-          </TouchableOpacity>
         </View>
 
         <TouchableOpacity
@@ -567,7 +554,8 @@ export default function RecordScreen() {
           try {
             await setConsent(true);
           } catch {
-            // Continuar de forma resiliente si la red demora
+            showAlert("Permiso de IA", "No pudimos guardar tu decisión. Vuelve a intentarlo.");
+            return;
           }
           setPendingAiAction(null);
           if (action === "camera") {
@@ -758,19 +746,6 @@ const styles = StyleSheet.create({
     color: "#CEE1D6",
     marginTop: 2,
   },
-  catalogBadge: {
-    maxWidth: "100%",
-    paddingHorizontal: 9,
-    paddingVertical: 5,
-    borderRadius: 9,
-    backgroundColor: "#275747",
-  },
-  catalogBadgeText: {
-    color: colors.mint,
-    fontSize: 9,
-    fontWeight: "700",
-    letterSpacing: 0.35,
-  },
   searchField: {
     minHeight: 48,
     backgroundColor: colors.card,
@@ -799,7 +774,7 @@ const styles = StyleSheet.create({
     minWidth: 0,
     backgroundColor: colors.card,
     borderRadius: 18,
-    padding: 15,
+    padding: 12,
     borderWidth: 1,
     borderColor: colors.cardBorder,
     ...shadows.sm,

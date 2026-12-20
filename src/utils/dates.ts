@@ -45,7 +45,7 @@ export function getWeekday(date: Date = new Date()) {
 
 export function parseDecimal(value: string): number {
   const clean = value.trim();
-  return clean ? Number(clean.replace(",", ".")) : NaN;
+  return /^[+-]?(?:\d+(?:[.,]\d+)?|[.,]\d+)$/.test(clean) ? Number(clean.replace(",", ".")) : NaN;
 }
 export function loggedAtForDate(date: Date): string {
   if (getDateKey(date) === getDateKey(new Date())) return new Date().toISOString();
@@ -61,4 +61,20 @@ export function dateForMealRoute(dateKey?: string): Date {
   } catch {
     return new Date();
   }
+}
+
+const hourFormatter = new Intl.DateTimeFormat("en-GB", {
+  timeZone: APP_TIME_ZONE, hour: "2-digit", hourCycle: "h23",
+});
+
+export function chileHour(date = new Date()) {
+  return Number(hourFormatter.format(date));
+}
+
+export function mealMoment(date = new Date()) {
+  const hour = chileHour(date);
+  if (hour >= 5 && hour < 11) return "desayuno";
+  if (hour >= 11 && hour < 16) return "almuerzo";
+  if (hour >= 16 && hour < 19) return "snack";
+  return "cena";
 }

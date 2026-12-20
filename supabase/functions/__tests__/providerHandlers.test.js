@@ -40,7 +40,7 @@ test('coach keeps user context, chronological history and saved messages with Gr
   const response = await handleRequest(request({ message: '¿Cómo voy con mi proteína?' }));
   expect(response.status).toBe(200);
   const body = await response.json();
-  expect(body.context).toEqual({ remainingCalories: 1650, remainingProtein: 90, consumedCalories: 450 });
+  expect(body.context).toEqual({ remainingCalories: 1550, remainingProtein: 90, consumedCalories: 450 });
   expect(body.meta.model).toBe('openai/gpt-oss-120b');
   const sent = JSON.parse(fetchMock.mock.calls[0][1].body);
   expect(sent.messages.slice(1).map(m => [m.role, m.content])).toEqual([['user', 'Consulta anterior'], ['assistant', 'Respuesta anterior'], ['user', '¿Cómo voy con mi proteína?']]);
@@ -174,9 +174,9 @@ test('simple calorie questions use exact recorded data with four reads and zero 
   expect(response.status).toBe(200);
   const body = await response.json();
   expect(body.meta.model).toBe('nutrition-calculator');
-  expect(body.context.remainingCalories).toBe(1650);
-  expect(body.reply).toMatch(/1[., ]?650 calorías/);
-  expect(body.reply).toContain('actividad registradas');
+  expect(body.context.remainingCalories).toBe(1550);
+  expect(body.reply).toMatch(/1[., ]?550 calorías/);
+  expect(body.reply).toContain('actividad se registra por separado');
   expect(fetchMock).not.toHaveBeenCalled();
   expect(queries.filter(q => q.query.select.mock.calls.length).map(q => q.table).sort()).toEqual(['activity_logs', 'goals', 'meals', 'personal_plans']);
   expect(client.rpc).toHaveBeenCalledTimes(1); expect(inserted).toHaveLength(2);
@@ -209,7 +209,7 @@ test('Sunday factual calculations preserve match-day goals and over-target balan
   const { loadCoachContext } = require('../_shared/coachContext.ts');
   const loaded = await loadCoachContext(client, owner, new Date('2026-10-11T16:00:00Z'), 'nutrition');
   expect(loaded.context.target.calories).toBe(2400);
-  expect(loaded.remaining.calories).toBe(2050);
+  expect(loaded.remaining.calories).toBe(1950);
   tableData.meals[0].total_protein = 140.1;
   expect((await loadCoachContext(client, owner, new Date('2026-10-11T16:00:00Z'), 'nutrition')).remaining.protein).toBe(-0.1);
 });

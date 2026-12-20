@@ -1,9 +1,12 @@
+import { waterGoalMlFor } from "@/utils/waterGoal";
 import { MasterPlanData } from "@/data/masterPlan";
 import type { ActivityLevel, Gender, Objective } from "@/types/profile";
 import { calculateBMR, calculateNutritionGoals } from "@/utils/nutritionCalculator";
 import {
   clampPlanInteger,
   formatWeekdaysLabel,
+  loadDayTargets,
+  standardDaysLabel,
   normalizeWeekdays,
   WEEKDAY_OPTIONS,
 } from "@/utils/personalPlan";
@@ -176,19 +179,10 @@ export function buildLocalMasterPlanTemplate(input: LocalPlanTemplateInput): Mas
   const currentWeightKg = Math.round((input.weightKg ?? 72) * 10) / 10;
   const activityLevel: ActivityLevel = input.activityLevel ?? "moderate";
   const objective: Objective = input.objective ?? "maintain";
-  const targetWeightKg = Math.round(
-    (input.targetWeightKg ??
-      (objective === "lose_weight"
-        ? Math.max(40, currentWeightKg - 4)
-        : objective === "gain_muscle"
-          ? currentWeightKg + 3
-          : currentWeightKg)) *
-      10,
-  ) / 10;
+  const targetWeightKg = Math.round((input.targetWeightKg ?? currentWeightKg) * 10) / 10;
 
   const bmrKcal = calculateBMR(currentWeightKg, heightCm, age, gender);
   const standardGoals = calculateNutritionGoals({
-    fullName,
     gender,
     age,
     heightCm,
@@ -199,27 +193,12 @@ export function buildLocalMasterPlanTemplate(input: LocalPlanTemplateInput): Mas
 
   const weekdays = normalizeWeekdays(input.matchDayWeekdays ?? []);
   const hasMatchDays = weekdays.length > 0;
-  const matchCalories = hasMatchDays
-    ? clampPlanInteger(standardGoals.calories + 250, 800, 8000)
-    : standardGoals.calories;
-  const matchCarbs = hasMatchDays
-    ? clampPlanInteger(standardGoals.carbsG + 55, 10, 1600)
-    : standardGoals.carbsG;
-
-  const standardWeekdays = WEEKDAY_OPTIONS.filter((opt) => !weekdays.includes(opt.value)).map(
-    (opt) => opt.name,
-  );
-  const standardDaysLabel =
-    standardWeekdays.length === 7
-      ? "Todos los días"
-      : standardWeekdays.length > 0
-        ? standardWeekdays.join(", ")
-        : "Días estándar";
+  const { calories: matchCalories, carbsG: matchCarbs } = loadDayTargets(standardGoals, hasMatchDays);
 
   const mealsCount = clampPlanInteger(input.mealsPerDay ?? 4, 3, 6);
   const scheduleRows = MEAL_TEMPLATES[mealsCount] ?? MEAL_TEMPLATES[4];
-  const waterMl = clampPlanInteger(Math.round(currentWeightKg * 38 / 100) * 100, 2000, 4500);
-  const waterLiters = (waterMl / 1000).toFixed(1);
+  const waterMl = clampPlanInteger(waterGoalMlFor(null, currentWeightKg), 1000, 8000);
+  const waterLiters = String(waterMl / 1000).replace(".", ",");
 
   const trainingDays = clampPlanInteger(input.trainingDaysPerWeek ?? 4, 0, 7);
   const trainingFocus = input.trainingFocus?.trim() || "Fuerza y composición corporal";
@@ -253,7 +232,7 @@ export function buildLocalMasterPlanTemplate(input: LocalPlanTemplateInput): Mas
     };
   });
 
-  const includeSupplements = input.includeSupplements ?? true;
+  const includeSupplements = input.includeSupplements ?? false;
   const supplements = includeSupplements
     ? [
         { name: "Creatina Monohidratada", dose: "5 g", timing: "Todos los días con una comida" },
@@ -262,6 +241,10 @@ export function buildLocalMasterPlanTemplate(input: LocalPlanTemplateInput): Mas
     : [];
 
   const meta = OBJECTIVE_TITLES[objective];
+  const mealShare = (total: number, index: number) => {
+    const before = scheduleRows.slice(0, index).reduce((sum, row) => sum + row.ratio, 0);
+    return Math.round(total * (before + scheduleRows[index].ratio)) - Math.round(total * before);
+  };
 
   return {
     user: {
@@ -276,7 +259,7 @@ export function buildLocalMasterPlanTemplate(input: LocalPlanTemplateInput): Mas
     },
     dailyGoals: {
       standard: {
-        days: standardDaysLabel,
+        days: standardDaysLabel(weekdays),
         calories: standardGoals.calories,
         caloriesRange: macroRange(standardGoals.calories, 75, "kcal"),
         proteinG: standardGoals.proteinG,
@@ -303,12 +286,12 @@ export function buildLocalMasterPlanTemplate(input: LocalPlanTemplateInput): Mas
       waterMl,
       waterRangeL: `${waterLiters} L`,
     },
-    mealSchedule: scheduleRows.map((meal) => ({
+    mealSchedule: scheduleRows.map((meal, index) => ({
       time: meal.time,
       block: meal.block,
       detail: meal.detail,
-      energyKcal: Math.round(standardGoals.calories * meal.ratio),
-      proteinG: `${Math.round(standardGoals.proteinG * meal.ratio)}g`,
+      energyKcal: mealShare(standardGoals.calories, index),
+      proteinG: `${mealShare(standardGoals.proteinG, index)}g`,
     })),
     weeklyRoutine,
     supplements,

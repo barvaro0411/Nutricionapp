@@ -151,8 +151,8 @@ export function parseQuantityInput(input: string, currentUnit: FoodUnit): ParseR
   // 2. Interpretación numérica
   let numericValue: number;
 
-  if (multiplier === 1000 && detectedUnit === "ml") {
-    // Con sufijo de litros (1L, 1.5L, 1,5 l), . y , son SIEMPRE separador decimal
+  if (multiplier === 1000) {
+    // Con sufijo de kg o litros (1L, 1.5L, 1,5 l), . y , son SIEMPRE separador decimal
     const normalizedDecimal = cleanStr.replace(/,/g, ".");
     if (!/^\d+(\.\d+)?$/.test(normalizedDecimal)) {
       return { ok: false, error: "Ingresa una cantidad válida" };

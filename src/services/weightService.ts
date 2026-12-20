@@ -265,24 +265,6 @@ export async function logWeightEntry(params: {
   return updated;
 }
 
-export function deriveDefaultTargetWeight(profile?: ProfileRow | null): number | null {
-  const explicitTarget = Number(profile?.target_weight_kg);
-  if (Number.isFinite(explicitTarget) && explicitTarget >= 30 && explicitTarget <= 300) {
-    return Math.round(explicitTarget * 10) / 10;
-  }
-
-  const current = Number(profile?.current_weight_kg);
-  if (!Number.isFinite(current) || current < 30 || current > 300) return null;
-
-  if (profile?.objective === "lose_weight") {
-    return Math.max(40, Math.round((current - 4) * 10) / 10);
-  }
-  if (profile?.objective === "gain_muscle") {
-    return Math.min(250, Math.round((current + 3) * 10) / 10);
-  }
-  return Math.round(current * 10) / 10;
-}
-
 export async function getTargetWeight(
   userId: string,
   profile?: ProfileRow | null
@@ -291,13 +273,13 @@ export async function getTargetWeight(
   if (Number.isFinite(profileTarget) && profileTarget >= 30 && profileTarget <= 300) {
     return Math.round(profileTarget * 10) / 10;
   }
-  if (!userId) return deriveDefaultTargetWeight(profile);
+  if (!userId) return null;
   const raw = await readLocalString(targetStorageKey(userId));
   if (raw) {
     const validation = validateWeightKg(raw);
     if (validation.ok) return validation.value;
   }
-  return deriveDefaultTargetWeight(profile);
+  return null;
 }
 
 export async function saveTargetWeight(userId: string, targetKg: number): Promise<number> {

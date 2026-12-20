@@ -96,7 +96,8 @@ export function isDayOnMetricTarget(
 export function computeMetricTrendInsights(
   days: DayStat[],
   metric: ProgressMetric,
-  target?: number
+  target?: number,
+  targetsByDate?: Record<string, Record<ProgressMetric, number>>
 ): MetricTrendInsights {
   const logged = days.filter((d) => d.mealCount > 0);
   if (logged.length === 0) {
@@ -114,7 +115,7 @@ export function computeMetricTrendInsights(
   const average = Math.round(total / logged.length);
   const targetPct = target && target > 0 ? Math.round((average / target) * 100) : null;
   const daysOnTarget = logged.filter((d) =>
-    isDayOnMetricTarget(d[metric], metric, target)
+    isDayOnMetricTarget(d[metric], metric, targetsByDate?.[d.date]?.[metric] ?? target)
   ).length;
 
   let peakDay = logged[0];
@@ -159,9 +160,13 @@ export function computeMacroEnergySplit(averages?: {
   if (sum <= 0) {
     return { proteinPct: 0, carbsPct: 0, fatPct: 0, hasData: false };
   }
-  const proteinPct = Math.round((pKcal / sum) * 100);
-  const carbsPct = Math.round((cKcal / sum) * 100);
-  const fatPct = Math.max(0, 100 - proteinPct - carbsPct);
+  // Repartir los puntos sobrantes entre los restos mayores. Siempre suman 100.
+  const shares = [pKcal, cKcal, fKcal].map(value => value / sum * 100);
+  const whole = shares.map(Math.floor);
+  const missing = 100 - whole.reduce((a, b) => a + b, 0);
+  const order = [0, 1, 2].sort((a, b) => (shares[b] - whole[b]) - (shares[a] - whole[a]));
+  for (const i of order.slice(0, missing)) whole[i]++;
+  const [proteinPct, carbsPct, fatPct] = whole;
   return { proteinPct, carbsPct, fatPct, hasData: true };
 }
 

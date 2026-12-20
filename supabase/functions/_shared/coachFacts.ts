@@ -25,6 +25,6 @@ export function coachFactReply(fact: CoachFact, loaded: Awaited<ReturnType<typeo
       : "alcanzaste tu meta";
   const consumed = fact === "remainingCalories" ? loaded.consumed.calories : loaded.consumed.protein;
   const activity = fact === "remainingCalories" && Number(loaded.context.activity?.active_calories_burned) > 0
-    ? " El saldo incluye las calorías de actividad registradas." : "";
+    ? " La actividad se registra por separado y no cambia tu meta." : "";
   return `${today}, ${balance}. Llevas ${format(consumed)} ${unit} registradas.${activity}`;
 }

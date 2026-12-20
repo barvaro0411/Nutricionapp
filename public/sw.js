@@ -111,6 +111,7 @@ async function replayOfflineMutations() {
   if (!mutations.length) return;
 
   let syncedCount = 0;
+  const counts = Object.create(null);
   for (const mutation of mutations) {
     try {
       const response = await fetch(mutation.url, {
@@ -122,16 +123,10 @@ async function replayOfflineMutations() {
       if (response.ok) {
         await deleteMutationFromDB(db, mutation.id);
         syncedCount++;
-      } else if (response.status === 401 || response.status === 408 || response.status === 429) {
-        // Token expirado o limitación: conservar en la cola
-        mutation.attempts = (mutation.attempts || 0) + 1;
-        mutation.lastAttemptAt = Date.now();
-        await updateMutationInDB(db, mutation);
-      } else if (response.status >= 400 && response.status < 500) {
-        // Error de cliente irrecuperable: descartar para no bloquear la cola
-        await deleteMutationFromDB(db, mutation.id);
+        if (mutation.ownerId) counts[mutation.ownerId] = (counts[mutation.ownerId] || 0) + 1;
       } else {
-        // Error 5xx temporal: reintentar luego
+        // Conservar también los rechazos 4xx hasta que el usuario pueda reintentar.
+        mutation.error = String(response.status);
         mutation.attempts = (mutation.attempts || 0) + 1;
         mutation.lastAttemptAt = Date.now();
         await updateMutationInDB(db, mutation);
@@ -150,7 +145,7 @@ async function replayOfflineMutations() {
     for (const client of allClients) {
       client.postMessage({
         type: "NUTRICION_SYNC_COMPLETE",
-        count: syncedCount,
+        counts,
       });
     }
   }

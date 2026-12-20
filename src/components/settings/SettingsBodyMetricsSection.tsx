@@ -31,10 +31,10 @@ interface SettingsBodyMetricsSectionProps {
   bmiCategory: BmiCategory;
   bmr: number | null;
   tdee: number | null;
-  caloriesGoal: number;
-  proteinGoal: number;
-  carbsGoal: number;
-  fatGoal: number;
+  caloriesGoal: number | null;
+  proteinGoal: number | null;
+  carbsGoal: number | null;
+  fatGoal: number | null;
   waterGoalMl: number;
   onOpenWeightModal: () => void;
   onOpenProfileSetup: () => void;
@@ -102,10 +102,10 @@ export function SettingsBodyMetricsSection({
           <View style={styles.metricCardFooter}>
             {targetWeight ? (
               <Text style={styles.metricCardHint}>
-                Meta: {targetWeight} kg {targetWeight < (currentWeight || 0) ? "📉" : "📈"}
+                Meta de {targetWeight.toLocaleString("es-CL")} kg
               </Text>
             ) : (
-              <Text style={styles.metricCardHintTap}>Toca para actualizar ✍️</Text>
+              <Text style={styles.metricCardHintTap}>Definir meta de peso</Text>
             )}
           </View>
         </Pressable>
@@ -132,9 +132,9 @@ export function SettingsBodyMetricsSection({
         {/* Tarjeta IMC con Badge Clínico */}
         <View style={styles.metricCard}>
           <View style={styles.metricCardHeader}>
-            <Text style={styles.metricCardLabel}>ÍNDICE MASA (IMC)</Text>
+            <Text style={styles.metricCardLabel}>MASA CORPORAL (IMC)</Text>
           </View>
-          <Text style={styles.metricCardValue}>{bmi ? `${bmi}` : "—"}</Text>
+          <Text style={styles.metricCardValue}>{bmi ? bmi.toLocaleString("es-CL") : "—"}</Text>
           <View style={styles.metricCardFooter}>
             <View style={[styles.bmiBadge, { backgroundColor: bmiCategory.bg }]}>
               <Text style={[styles.bmiBadgeText, { color: bmiCategory.color }]}>
@@ -153,7 +153,7 @@ export function SettingsBodyMetricsSection({
           <Text style={styles.metricCardValue}>{tdee ? `${tdee} kcal` : "—"}</Text>
           <View style={styles.metricCardFooter}>
             <Text style={styles.metricCardHint}>
-              {bmr ? `Basal: ${bmr} kcal/día` : "Estimado diario"}
+              {bmr ? `Basal de ${bmr} kcal/día` : "Estimado diario"}
             </Text>
           </View>
         </View>
@@ -174,7 +174,7 @@ export function SettingsBodyMetricsSection({
       </Pressable>
 
       {/* 2. SECCIÓN: METAS NUTRICIONALES DIARIAS */}
-      <Text style={styles.sectionTitle}>Metas nutricionales activas</Text>
+      <Text style={styles.sectionTitle}>Metas de días estándar</Text>
       <Text style={styles.sectionDescription}>
         Objetivo actual:{" "}
         <Text style={{ fontWeight: "700", color: colors.text }}>
@@ -205,7 +205,7 @@ export function SettingsBodyMetricsSection({
               <Flame size={14} color={colors.danger} />
               <Text style={[styles.macroPillLabel, { color: colors.danger }]}>Calorías</Text>
             </View>
-            <Text style={[styles.macroPillValue, { color: colors.text }]}>{caloriesGoal}</Text>
+            <Text style={[styles.macroPillValue, { color: colors.text }]}>{caloriesGoal ?? "—"}</Text>
             <Text style={styles.macroPillUnit}>kcal / día</Text>
           </View>
 
@@ -214,7 +214,7 @@ export function SettingsBodyMetricsSection({
               <Utensils size={14} color={colors.protein} />
               <Text style={[styles.macroPillLabel, { color: colors.protein }]}>Proteína</Text>
             </View>
-            <Text style={[styles.macroPillValue, { color: colors.text }]}>{proteinGoal}g</Text>
+            <Text style={[styles.macroPillValue, { color: colors.text }]}>{proteinGoal === null ? "—" : proteinGoal + " g"}</Text>
             <Text style={styles.macroPillUnit}>diarios</Text>
           </View>
 
@@ -223,7 +223,7 @@ export function SettingsBodyMetricsSection({
               <Sparkles size={14} color={colors.carbs} />
               <Text style={[styles.macroPillLabel, { color: colors.carbs }]}>Carbos</Text>
             </View>
-            <Text style={[styles.macroPillValue, { color: colors.text }]}>{carbsGoal}g</Text>
+            <Text style={[styles.macroPillValue, { color: colors.text }]}>{carbsGoal === null ? "—" : carbsGoal + " g"}</Text>
             <Text style={styles.macroPillUnit}>diarios</Text>
           </View>
 
@@ -232,7 +232,7 @@ export function SettingsBodyMetricsSection({
               <Droplets size={14} color={colors.fat} />
               <Text style={[styles.macroPillLabel, { color: colors.fat }]}>Grasas</Text>
             </View>
-            <Text style={[styles.macroPillValue, { color: colors.text }]}>{fatGoal}g</Text>
+            <Text style={[styles.macroPillValue, { color: colors.text }]}>{fatGoal === null ? "—" : fatGoal + " g"}</Text>
             <Text style={styles.macroPillUnit}>diarias</Text>
           </View>
         </View>
@@ -252,6 +252,7 @@ export function SettingsBodyMetricsSection({
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Personalizar metas nutricionales manualmente"
+          disabled={caloriesGoal === null}
           onPress={onOpenCustomGoals}
           style={({ pressed }) => [styles.customGoalsBtn, pressed && styles.pressed]}
         >

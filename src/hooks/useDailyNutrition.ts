@@ -1,3 +1,4 @@
+import { remainingNutrition, sumNutrition } from "@/utils/nutritionMath";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/services/supabase";
 import { useAuthStore } from "@/stores/useAuthStore";
@@ -5,7 +6,7 @@ import { getDateKey, getDayRange, getWeekday } from "@/utils/dates";
 import { usePersonalPlan } from "@/hooks/usePersonalPlan";
 import { MealWithItems, parseNutritionReference } from "@/types/meal";
 import { isLiquidFood } from "@/utils/liquidUnits";
-import { resolveDayPlanTargets } from "@/utils/personalPlan";
+import { targetsForWeek } from "@/utils/progressTargets";
 
 export function useDailyNutrition(selectedDate: Date = new Date()) {
   const user = useAuthStore((state) => state.user);
@@ -76,20 +77,10 @@ export function useDailyNutrition(selectedDate: Date = new Date()) {
         await Promise.all([goalQuery, mealsQuery]);
       if (goalErr) throw new Error("No se pudieron cargar tus metas.");
       if (!goalData) throw new Error("Completa tus metas para ver el resumen.");
-      const resolvedPlanGoal = resolveDayPlanTargets(personalPlan, getWeekday(selectedDate), {
-        calories: goalData.calories,
-        proteinG: goalData.protein_g,
-        carbsG: goalData.carbs_g,
-        fatG: goalData.fat_g,
-      });
-      const goal = resolvedPlanGoal.isMatchDay
-        ? {
-            ...goalData,
-            calories: resolvedPlanGoal.calories,
-            protein_g: resolvedPlanGoal.proteinG,
-            carbs_g: resolvedPlanGoal.carbsG,
-            fat_g: resolvedPlanGoal.fatG,
-          }
+      const weekTargets = targetsForWeek(personalPlan, goalData);
+      const { isMatchDay, ...target } = weekTargets[getWeekday(selectedDate)];
+      const goal = isMatchDay
+        ? { ...goalData, calories: target.calories, protein_g: target.protein, carbs_g: target.carbs, fat_g: target.fat }
         : goalData;
 
       if (primaryQuery.error) {
@@ -179,28 +170,25 @@ export function useDailyNutrition(selectedDate: Date = new Date()) {
         })),
       }));
 
-      // 3. Totales consumidos
-      const consumed = meals.reduce(
-        (acc, meal) => ({
-          calories: Math.round((acc.calories + meal.total_calories) * 10) / 10,
-          protein: Math.round((acc.protein + meal.total_protein) * 10) / 10,
-          carbs: Math.round((acc.carbs + meal.total_carbs) * 10) / 10,
-          fat: Math.round((acc.fat + meal.total_fat) * 10) / 10,
-        }),
-        { calories: 0, protein: 0, carbs: 0, fat: 0 },
-      );
-
-      // 4. Totales restantes
+      // Sumar con la precisión original. El coach necesita el saldo con signo,
+      // las propuestas de comida solo pueden usar cantidades positivas.
+      const consumed = sumNutrition(meals.map(meal => ({
+        calories: meal.total_calories, protein: meal.total_protein,
+        carbs: meal.total_carbs, fat: meal.total_fat,
+      })));
+      const balance = remainingNutrition(target, consumed);
       const remaining = {
-        calories: Math.max(0, goal.calories - consumed.calories),
-        protein: Math.max(0, goal.protein_g - consumed.protein),
-        carbs: Math.max(0, goal.carbs_g - consumed.carbs),
-        fat: Math.max(0, goal.fat_g - consumed.fat),
+        calories: Math.max(0, balance.calories), protein: Math.max(0, balance.protein),
+        carbs: Math.max(0, balance.carbs), fat: Math.max(0, balance.fat),
       };
 
       return {
         goal,
         standardGoal: goalData,
+        weekTargets,
+        isMatchDay,
+        target,
+        balance,
         meals,
         consumed,
         remaining,

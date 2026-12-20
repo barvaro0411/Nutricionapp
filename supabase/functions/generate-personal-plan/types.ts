@@ -7,7 +7,7 @@ export const GeneratePersonalPlanRequestSchema = z.object({
   equipment: z.enum(["gym", "home_dumbbells", "bodyweight"]).default("gym"),
   mealsPerDay: z.number().int().min(3).max(6).default(4),
   targetWeightKg: z.number().finite().min(30).max(300).optional(),
-  includeSupplements: z.boolean().default(true),
+  includeSupplements: z.boolean().default(false),
   customNotes: z.string().trim().max(240).optional(),
 });
 

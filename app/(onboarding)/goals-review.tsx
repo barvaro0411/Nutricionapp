@@ -1,3 +1,6 @@
+import { useOnboardingDraft } from "@/components/profile/OnboardingDraft";
+import { computeMacroEnergySplit } from "@/utils/trendInsights";
+import { atwaterCalories } from "@/utils/nutritionMath";
 import React, { useState } from "react";
 import {
   View,
@@ -8,7 +11,7 @@ import {
   ScrollView,
   ActivityIndicator,
 } from "react-native";
-import { useLocalSearchParams, useRouter } from "expo-router";
+import { Redirect, useRouter } from "expo-router";
 import { ArrowLeft } from "lucide-react-native";
 import { supabase } from "@/services/supabase";
 import { useAuthStore } from "@/stores/useAuthStore";
@@ -22,51 +25,23 @@ import {
 import { parseDecimal } from "@/utils/dates";
 import { colors, layout } from "@/constants/colors";
 
-function parseJsonArrayParam(raw?: string): unknown[] {
-  if (!raw) return [];
-  try {
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
-}
-
 export default function GoalsReviewScreen() {
   const router = useRouter();
   const queryClient = useQueryClient();
   const { user, setProfile } = useAuthStore();
-  const params = useLocalSearchParams<{
-    gender: string;
-    age: string;
-    heightCm: string;
-    weightKg: string;
-    activityLevel: string;
-    objective: string;
-    calories: string;
-    proteinG: string;
-    carbsG: string;
-    fatG: string;
-    dietaryRestrictions?: string;
-    customAllergies?: string;
-    fromSettings?: string;
-  }>();
-  const isFromSettings = params.fromSettings === "true";
-  const hasDietaryParams =
-    params.dietaryRestrictions !== undefined || params.customAllergies !== undefined;
-  const dietaryRestrictions = normalizeDietaryRestrictions(
-    parseJsonArrayParam(params.dietaryRestrictions)
-  );
-  const customAllergies = normalizeCustomAllergies(
-    parseJsonArrayParam(params.customAllergies)
-  );
-
-  const [calories, setCalories] = useState(params.calories || "2000");
-  const [proteinG, setProteinG] = useState(params.proteinG || "150");
-  const [carbsG, setCarbsG] = useState(params.carbsG || "200");
-  const [fatG, setFatG] = useState(params.fatG || "65");
+  const { draft } = useOnboardingDraft();
+  const [calories, setCalories] = useState(String(draft?.goals?.calories ?? ""));
+  const [proteinG, setProteinG] = useState(String(draft?.goals?.proteinG ?? ""));
+  const [carbsG, setCarbsG] = useState(String(draft?.goals?.carbsG ?? ""));
+  const [fatG, setFatG] = useState(String(draft?.goals?.fatG ?? ""));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  if (!draft) return <Redirect href="/(onboarding)/profile-setup" />;
+  const isFromSettings = draft.fromSettings;
+  const manual = !draft.goals;
+  const dietaryRestrictions = normalizeDietaryRestrictions(draft.dietaryRestrictions);
+  const customAllergies = normalizeCustomAllergies(draft.customAllergies);
 
   const adjustValue = (
     setter: React.Dispatch<React.SetStateAction<string>>,
@@ -74,7 +49,12 @@ export default function GoalsReviewScreen() {
     delta: number,
     min: number = 0
   ) => {
-    const val = parseInt(current, 10) || 0;
+    const val = parseDecimal(current);
+    if (!Number.isFinite(val)) {
+      setError("Escribe la meta antes de ajustarla.");
+      return;
+    }
+    setError(null);
     setter(Math.max(min, val + delta).toString());
   };
 
@@ -88,15 +68,16 @@ export default function GoalsReviewScreen() {
     setError(null);
 
     try {
-      const goals = GoalsSchema.parse({
+      const checked = GoalsSchema.safeParse({
         calories: parseDecimal(calories), proteinG: parseDecimal(proteinG),
         carbsG: parseDecimal(carbsG), fatG: parseDecimal(fatG),
       });
-      const profile = OnboardingProfileSchema.parse({
-        fullName: user.user_metadata?.full_name || "Usuario", gender: params.gender,
-        age: parseDecimal(params.age), heightCm: parseDecimal(params.heightCm),
-        weightKg: parseDecimal(params.weightKg), activityLevel: params.activityLevel, objective: params.objective,
-      });
+      if (!checked.success) {
+        setError("Completa las cuatro metas. Se admiten 1200–8000 kcal, 20–400 g de proteína, 20–1600 g de carbohidratos y 15–300 g de grasas.");
+        return;
+      }
+      const goals = checked.data;
+      const profile = OnboardingProfileSchema.omit({ fullName: true }).parse(draft.profile);
       const { data: updatedProfile, error } = await supabase.rpc("complete_onboarding", {
         p_profile: {
           gender: profile.gender,
@@ -105,12 +86,8 @@ export default function GoalsReviewScreen() {
           current_weight_kg: profile.weightKg,
           activity_level: profile.activityLevel,
           objective: profile.objective,
-          ...(hasDietaryParams
-            ? {
-                dietary_restrictions: dietaryRestrictions,
-                custom_allergies: customAllergies,
-              }
-            : {}),
+          dietary_restrictions: dietaryRestrictions,
+          custom_allergies: customAllergies,
         },
         p_goals: {
           calories: Math.round(goals.calories),
@@ -121,12 +98,10 @@ export default function GoalsReviewScreen() {
       });
       if (error) throw new Error(error.message);
       setProfile(updatedProfile);
-      if (hasDietaryParams) {
-        queryClient.setQueryData(["dietaryPreferences", user.id], {
-          restrictions: dietaryRestrictions,
-          customAllergies,
-        });
-      }
+      queryClient.setQueryData(["dietaryPreferences", user.id], {
+        restrictions: dietaryRestrictions,
+        customAllergies,
+      });
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["dailyNutrition"] }),
         queryClient.invalidateQueries({ queryKey: ["personalPlan"] }),
@@ -145,38 +120,35 @@ export default function GoalsReviewScreen() {
     }
   };
 
-  const protKcal = (parseInt(proteinG, 10) || 0) * 4;
-  const carbsKcal = (parseInt(carbsG, 10) || 0) * 4;
-  const fatKcal = (parseInt(fatG, 10) || 0) * 9;
-  const totalMacroKcal = protKcal + carbsKcal + fatKcal || 1;
-
-  const protPct = Math.round((protKcal / totalMacroKcal) * 100);
-  const carbsPct = Math.round((carbsKcal / totalMacroKcal) * 100);
-  const fatPct = Math.max(0, 100 - protPct - carbsPct);
+  const grams = (text: string) => {
+    const n = parseDecimal(text);
+    return Number.isFinite(n) && n >= 0 && n <= 1600 ? Math.round(n) : 0;
+  };
+  const macros = { protein: grams(proteinG), carbs: grams(carbsG), fat: grams(fatG) };
+  const macroEnergy = atwaterCalories(macros);
+  const { proteinPct: protPct, carbsPct, fatPct } = computeMacroEnergySplit(macros);
 
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
-      {isFromSettings && (
-        <TouchableOpacity
-          accessibilityRole="button"
-          accessibilityLabel="Volver a modificar medidas"
-          hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
-          style={styles.backButton}
-          onPress={() => {
-            if (router.canGoBack()) {
-              router.back();
-            } else {
-              router.replace({
-                pathname: "/(onboarding)/profile-setup",
-                params: { fromSettings: "true" },
-              });
-            }
-          }}
-        >
-          <ArrowLeft size={18} color={colors.text} />
-          <Text style={styles.backButtonText}>Modificar datos</Text>
-        </TouchableOpacity>
-      )}
+      <TouchableOpacity
+        accessibilityRole="button"
+        accessibilityLabel="Volver a modificar medidas"
+        hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+        style={styles.backButton}
+        onPress={() => {
+          if (router.canGoBack()) {
+            router.back();
+          } else {
+            router.replace({
+              pathname: "/(onboarding)/profile-setup",
+              params: isFromSettings ? { fromSettings: "true" } : {},
+            });
+          }
+        }}
+      >
+        <ArrowLeft size={18} color={colors.text} />
+        <Text style={styles.backButtonText}>Modificar datos</Text>
+      </TouchableOpacity>
       <View style={styles.header}>
         <Text style={styles.stepIndicator}>
           {isFromSettings ? "Reajuste de Metas" : "Paso 2 de 2"}
@@ -185,9 +157,8 @@ export default function GoalsReviewScreen() {
           {isFromSettings ? "Tus Nuevas Metas" : "Tus Objetivos Diarios"}
         </Text>
         <Text style={styles.subtitle}>
-          {isFromSettings
-            ? "Hemos recalculado tus objetivos calóricos y de macronutrientes. Puedes afinarlos antes de guardar."
-            : "Hemos calculado tus metas nutricionales personalizadas. Puedes ajustarlas según tus preferencias."}
+          {manual ? "Ingresa la pauta de tu nutricionista. No se calcularon metas automáticas."
+            : "Estimación para adultos. Ya incluye tu actividad habitual. Revisa los valores antes de guardar. En embarazo o lactancia usa una pauta profesional."}
         </Text>
       </View>
 
@@ -200,19 +171,19 @@ export default function GoalsReviewScreen() {
 
       {/* Tarjeta de Calorías */}
       <View style={styles.calorieCard}>
-        <Text style={styles.calorieCardLabel}>Calorías diarias recomendadas</Text>
+        <Text style={styles.calorieCardLabel}>Meta diaria en kcal</Text>
         <View style={styles.counterRow}>
           <TouchableOpacity accessibilityRole="button"
             accessibilityLabel="Reducir meta de calorías"
             style={styles.adjustBtn}
-            onPress={() => adjustValue(setCalories, calories, -50, 800)}
+            onPress={() => adjustValue(setCalories, calories, -50, 1200)}
           >
             <Text style={styles.adjustBtnText}>-50</Text>
           </TouchableOpacity>
           <View style={styles.mainValueContainer}>
             <TextInput
               style={styles.mainValueText}
-              keyboardType="numeric"
+              keyboardType="numeric" maxLength={6}
               accessibilityLabel="Meta de calorías"
               value={calories}
               onChangeText={setCalories}
@@ -222,7 +193,7 @@ export default function GoalsReviewScreen() {
           <TouchableOpacity accessibilityRole="button"
             accessibilityLabel="Aumentar meta de calorías"
             style={styles.adjustBtn}
-            onPress={() => adjustValue(setCalories, calories, 50, 800)}
+            onPress={() => adjustValue(setCalories, calories, 50, 1200)}
           >
             <Text style={styles.adjustBtnText}>+50</Text>
           </TouchableOpacity>
@@ -253,13 +224,13 @@ export default function GoalsReviewScreen() {
             <TouchableOpacity accessibilityRole="button"
               accessibilityLabel="Reducir meta de proteínas"
               style={styles.inlineBtn}
-              onPress={() => adjustValue(setProteinG, proteinG, -5, 10)}
+              onPress={() => adjustValue(setProteinG, proteinG, -5, 20)}
             >
               <Text style={styles.inlineBtnText}>-</Text>
             </TouchableOpacity>
             <TextInput
               style={styles.macroInput}
-              keyboardType="numeric"
+              keyboardType="numeric" maxLength={6}
               accessibilityLabel="Meta de proteínas"
               value={proteinG}
               onChangeText={setProteinG}
@@ -268,7 +239,7 @@ export default function GoalsReviewScreen() {
             <TouchableOpacity accessibilityRole="button"
               accessibilityLabel="Aumentar meta de proteínas"
               style={styles.inlineBtn}
-              onPress={() => adjustValue(setProteinG, proteinG, 5, 10)}
+              onPress={() => adjustValue(setProteinG, proteinG, 5, 20)}
             >
               <Text style={styles.inlineBtnText}>+</Text>
             </TouchableOpacity>
@@ -285,13 +256,13 @@ export default function GoalsReviewScreen() {
             <TouchableOpacity accessibilityRole="button"
               accessibilityLabel="Reducir meta de carbohidratos"
               style={styles.inlineBtn}
-              onPress={() => adjustValue(setCarbsG, carbsG, -5, 10)}
+              onPress={() => adjustValue(setCarbsG, carbsG, -5, 20)}
             >
               <Text style={styles.inlineBtnText}>-</Text>
             </TouchableOpacity>
             <TextInput
               style={styles.macroInput}
-              keyboardType="numeric"
+              keyboardType="numeric" maxLength={6}
               accessibilityLabel="Meta de carbohidratos"
               value={carbsG}
               onChangeText={setCarbsG}
@@ -300,7 +271,7 @@ export default function GoalsReviewScreen() {
             <TouchableOpacity accessibilityRole="button"
               accessibilityLabel="Aumentar meta de carbohidratos"
               style={styles.inlineBtn}
-              onPress={() => adjustValue(setCarbsG, carbsG, 5, 10)}
+              onPress={() => adjustValue(setCarbsG, carbsG, 5, 20)}
             >
               <Text style={styles.inlineBtnText}>+</Text>
             </TouchableOpacity>
@@ -317,13 +288,13 @@ export default function GoalsReviewScreen() {
             <TouchableOpacity accessibilityRole="button"
               accessibilityLabel="Reducir meta de grasas"
               style={styles.inlineBtn}
-              onPress={() => adjustValue(setFatG, fatG, -5, 5)}
+              onPress={() => adjustValue(setFatG, fatG, -5, 15)}
             >
               <Text style={styles.inlineBtnText}>-</Text>
             </TouchableOpacity>
             <TextInput
               style={styles.macroInput}
-              keyboardType="numeric"
+              keyboardType="numeric" maxLength={6}
               accessibilityLabel="Meta de grasas"
               value={fatG}
               onChangeText={setFatG}
@@ -332,7 +303,7 @@ export default function GoalsReviewScreen() {
             <TouchableOpacity accessibilityRole="button"
               accessibilityLabel="Aumentar meta de grasas"
               style={styles.inlineBtn}
-              onPress={() => adjustValue(setFatG, fatG, 5, 5)}
+              onPress={() => adjustValue(setFatG, fatG, 5, 15)}
             >
               <Text style={styles.inlineBtnText}>+</Text>
             </TouchableOpacity>
@@ -340,6 +311,11 @@ export default function GoalsReviewScreen() {
         </View>
       </View>
 
+      {macroEnergy >= 1200 && macroEnergy <= 8000 && macroEnergy !== Math.round(parseDecimal(calories)) && (
+        <TouchableOpacity accessibilityRole="button" style={{ paddingVertical: 15 }} onPress={() => setCalories(String(macroEnergy))}>
+          <Text style={{ color: colors.primaryDark, textAlign: "center", fontWeight: "700" }}>Usar las {macroEnergy} kcal que suman mis macros</Text>
+        </TouchableOpacity>
+      )}
       <TouchableOpacity accessibilityRole="button"
         style={[styles.saveButton, saving && styles.buttonDisabled]}
         onPress={handleSaveAndContinue}
